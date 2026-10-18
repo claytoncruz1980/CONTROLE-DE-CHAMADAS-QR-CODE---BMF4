@@ -91,26 +91,38 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       const token = session.data.session?.access_token;
 
       if (profIdEdit) {
-        // Update professor profile or PIN
+        // Atualização de dados (Nome e Papel)
+        const { error: updateError } = await supabase
+          .from('professores')
+          .update({ nome: profNome, papel: profPapel })
+          .eq('id', profIdEdit);
+        if (updateError) throw updateError;
+        
+        // Se PIN for enviado, trata-se de redefinição (requer RPC ou API, mantemos a chamada API aqui)
         if (profPin && /^\d{6}$/.test(profPin)) {
           const res = await fetch('/api/professores/redefinir-pin', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify({ id: profIdEdit, pin: profPin }),
           });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error);
+          if (!res.ok) throw new Error('Erro ao redefinir PIN.');
         }
-        await dbOps.atualizarAluno(profIdEdit, { nome: profNome } as any); // or direct table update
-        await supabase.from('professores').update({ nome: profNome, papel: profPapel }).eq('id', profIdEdit);
       } else {
-        const res = await fetch('/api/professores/criar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ nome: profNome, email: profEmail.trim().toLowerCase(), pin: profPin, papel: profPapel }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
+        // Inserção direta (Nota: Requer que o usuário já exista no auth.users)
+        const { error: insertError } = await supabase
+          .from('professores')
+          .insert({
+            nome: profNome,
+            email: profEmail.trim().toLowerCase(),
+            papel: profPapel,
+            ativo: true
+          });
+        if (insertError) {
+          if (insertError.code === '23505') {
+            throw new Error('Já existe um professor cadastrado com este e-mail.');
+          }
+          throw insertError;
+        }
       }
 
       setShowProfModal(false);
@@ -122,7 +134,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
       console.error('Erro ao salvar professor:', err);
-      setError(err.message || 'Erro ao salvar professor.');
+      setError(err.message || 'Erro ao salvar professor. Verifique se o professor possui conta no sistema.');
     }
   };
 
