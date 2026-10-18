@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Professor, Aluno, Turma, Atestado, Presenca } from '../types/db';
 import { dbOps } from '../data/repository';
 import { supabase } from '../lib/supabase';
@@ -59,8 +59,19 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   const isAdmin = currentProfessor?.papel === 'admin';
 
   // Alunos list & stats
-  const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
-  const turmaAlunosList = alunos.filter(a => alunoIdsInTurma.has(a.id));
+  const [todosAlunos, setTodosAlunos] = useState<Aluno[]>(alunos);
+
+  const fetchAlunos = async () => {
+    const { data, error } = await supabase.from('alunos').select('*');
+    if (data) setTodosAlunos(data);
+  };
+
+  useEffect(() => {
+    setTodosAlunos(alunos);
+  }, [alunos]);
+
+  const alunoIdsInTurma = selectedTurmaId ? new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id)) : null;
+  const turmaAlunosList = alunoIdsInTurma ? todosAlunos.filter(a => alunoIdsInTurma.has(a.id)) : todosAlunos;
   const turmaChamadas = chamadas.filter(c => c.turma_id === selectedTurmaId);
   const totalPeriodos = turmaChamadas.length * 2;
 
@@ -87,13 +98,9 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
     try {
       setError(null);
-      const session = await supabase.auth.getSession();
-      const token = session.data.session?.access_token;
-
+      
       if (profIdEdit) {
         // Atualização de dados direta (Nome, Email, Papel)
-        // Nota: O PIN não é um campo da tabela 'professores' e requer chamadas de Auth Admin, 
-        // portanto, não pode ser atualizado diretamente via update da tabela.
         const updateData: any = { 
           nome: profNome, 
           email: profEmail.trim().toLowerCase(),
@@ -208,6 +215,9 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setSuccess('Aluno cadastrado com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
       
+      // Recarregar a lista
+      await fetchAlunos();
+      
     } catch (err: any) {
       console.error('Erro ao criar aluno:', err);
       setError(err.message || 'Erro ao cadastrar aluno.');
@@ -219,6 +229,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     try {
       setError(null);
       await dbOps.excluirAluno(alunoId);
+      await fetchAlunos();
     } catch (err: any) {
       console.error('Erro ao excluir aluno:', err);
       setError(err.message || 'Erro ao excluir aluno.');
@@ -236,6 +247,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     try {
       setError(null);
       await dbOps.limparTurmaAlunos(selectedTurmaId);
+      await fetchAlunos();
     } catch (err: any) {
       console.error('Erro ao limpar turma:', err);
       setError(err.message || 'Erro ao limpar turma.');
@@ -298,7 +310,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
     for (const row of importRows) {
       try {
-        let aluno = alunos.find(a => a.ra === row.ra);
+        let aluno = todosAlunos.find(a => a.ra === row.ra);
         if (!aluno) {
           aluno = await dbOps.criarAluno({ ra: row.ra, nome: row.nome, email: row.email, curso: 'Medicina' });
           novos++;
@@ -317,6 +329,9 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     setShowImportModal(false);
     setSuccess(`Importação concluída: ${novos} novos, ${jaExistiam} já existiam, ${comErro} com erro.`);
     setTimeout(() => setSuccess(null), 5000);
+    
+    // Recarregar a lista
+    await fetchAlunos();
   };
 
   // Batch QR printing for students
