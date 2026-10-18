@@ -427,37 +427,49 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
   const confirmTurmaImport = async () => {
     try {
-      const { data: turma, error: turmaError } = await supabase
+      if (!novaTurmaNome || turmaImportRows.length === 0) {
+        alert('Nome da turma e lista de alunos são obrigatórios.');
+        return;
+      }
+
+      // 1. Criar Turma
+      const { data: turmaData, error: turmaError } = await supabase
         .from('turmas')
-        .insert({ nome: novaTurmaNome, ativa: true })
-        .select()
+        .insert([{ nome: novaTurmaNome }])
+        .select('id')
         .single();
       
       if (turmaError) throw turmaError;
+      if (!turmaData) throw new Error('Falha ao criar turma.');
 
-      const alunos = turmaImportRows.map(r => ({ ra: r.ra, nome: r.nome, curso: 'Medicina' }));
-      const { data: insertedAlunos, error: alunosError } = await supabase
+      // 2. Mapear Alunos
+      const alunosParaInserir = turmaImportRows.map(aluno => ({
+        ra: aluno.ra,
+        nome: aluno.nome,
+        turma_id: turmaData.id
+      }));
+
+      // 3. Upsert Alunos em lote
+      const { error: alunosError } = await supabase
         .from('alunos')
-        .upsert(alunos, { onConflict: 'ra' })
-        .select();
+        .upsert(alunosParaInserir, { onConflict: 'ra' });
 
       if (alunosError) throw alunosError;
 
-      const vinculacoes = insertedAlunos.map((a: any) => ({ turma_id: turma.id, aluno_id: a.id }));
-      const { error: vincularError } = await supabase
-        .from('turma_alunos')
-        .insert(vinculacoes);
-
-      if (vincularError) throw vincularError;
-
+      // Sucesso
+      alert('Turma e alunos importados com sucesso!');
       setShowNovaTurmaModal(false);
       setShowTurmaImportPreviewModal(false);
       setNovaTurmaNome('');
-      setSuccess('Turma e alunos importados com sucesso!');
+      setTurmaImportRows([]);
+      
+      // Atualizar lista
       await fetchAlunos();
+      // Se existir uma função para buscar turmas, chamar ela aqui.
+      // Caso contrário, uma atualização de estado pode ser suficiente.
     } catch (err: any) {
       console.error('Erro na importação:', err);
-      setError('Erro ao salvar turma e alunos.');
+      alert('Erro ao salvar turma/alunos: ' + err.message);
     }
   };
 
