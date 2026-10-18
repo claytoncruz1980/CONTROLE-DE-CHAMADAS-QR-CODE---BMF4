@@ -6,6 +6,11 @@ import { Users, UserPlus, FileUp, Trash2, CheckCircle, XCircle, AlertTriangle, S
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
 import QRCode from 'qrcode';
+import * as pdfjsLib from 'pdfjs-dist';
+import { GlobalWorkerOptions } from 'pdfjs-dist';
+
+GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+
 
 interface DocentesPageProps {
   professores: Professor[];
@@ -55,6 +60,12 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [importRows, setImportRows] = useState<{ ra: string; nome: string; email?: string }[]>([]);
   const [importSummary, setImportSummary] = useState<any>(null);
+
+  // Turma Import
+  const [showNovaTurmaModal, setShowNovaTurmaModal] = useState(false);
+  const [novaTurmaNome, setNovaTurmaNome] = useState('');
+  const [turmaImportRows, setTurmaImportRows] = useState<{ ra: string; nome: string }[]>([]);
+  const [showTurmaImportPreviewModal, setShowTurmaImportPreviewModal] = useState(false);
 
   const isAdmin = currentProfessor?.papel === 'admin';
 
@@ -357,6 +368,97 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     win.document.close();
     win.focus();
     setTimeout(() => win.print(), 500);
+  };
+
+  const parseTextToAlunos = (text: string) => {
+    const lines = text.split('\n');
+    const alunos: { ra: string; nome: string }[] = [];
+    for (const line of lines) {
+      const raMatch = line.match(/\b\d{5,10}\b/);
+      if (raMatch) {
+        const ra = raMatch[0];
+        const nome = line.replace(ra, '').replace(/[^\p{L}\s]/gu, '').trim();
+        if (nome.length > 3) {
+          alunos.push({ ra, nome });
+        }
+      }
+    }
+    return alunos;
+  };
+
+  const handleTurmaFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setError(null);
+      const fileName = file.name.toLowerCase();
+      let extractedText = '';
+
+      if (fileName.endsWith('.pdf')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const textContent = await page.getTextContent();
+          extractedText += textContent.items.map((item: any) => item.str).join(' ');
+        }
+      } else if (fileName.endsWith('.docx')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await mammoth.extractRawText({ arrayBuffer });
+        extractedText = result.value;
+      } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.csv')) {
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data);
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet);
+        extractedText = JSON.stringify(json);
+      } else {
+        extractedText = await file.text();
+      }
+
+      setTurmaImportRows(parseTextToAlunos(extractedText));
+      setShowTurmaImportPreviewModal(true);
+    } catch (err: any) {
+      console.error('Erro ao ler arquivo:', err);
+      setError('Erro ao processar arquivo.');
+    }
+  };
+
+  const confirmTurmaImport = async () => {
+    try {
+      const { data: turma, error: turmaError } = await supabase
+        .from('turmas')
+        .insert({ nome: novaTurmaNome, ativa: true })
+        .select()
+        .single();
+      
+      if (turmaError) throw turmaError;
+
+      const alunos = turmaImportRows.map(r => ({ ra: r.ra, nome: r.nome, curso: 'Medicina' }));
+      const { data: insertedAlunos, error: alunosError } = await supabase
+        .from('alunos')
+        .upsert(alunos, { onConflict: 'ra' })
+        .select();
+
+      if (alunosError) throw alunosError;
+
+      const vinculacoes = insertedAlunos.map((a: any) => ({ turma_id: turma.id, aluno_id: a.id }));
+      const { error: vincularError } = await supabase
+        .from('turma_alunos')
+        .insert(vinculacoes);
+
+      if (vincularError) throw vincularError;
+
+      setShowNovaTurmaModal(false);
+      setShowTurmaImportPreviewModal(false);
+      setNovaTurmaNome('');
+      setSuccess('Turma e alunos importados com sucesso!');
+      await fetchAlunos();
+    } catch (err: any) {
+      console.error('Erro na importação:', err);
+      setError('Erro ao salvar turma e alunos.');
+    }
   };
 
   return (
@@ -777,8 +879,22 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
       {/* Turmas SubTab */}
       {subTab === 'turmas' && (
-        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <h2 className="text-lg font-bold">Turmas de Medicina BMF4</h2>
+        <div className="space-y-6">
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold">Turmas de Medicina BMF4</h2>
+              <p className="text-xs text-[#8CA0BD]">Gerenciamento e importação de turmas.</p>
+            </div>
+            {isAdmin && (
+              <button
+                onClick={() => setShowNovaTurmaModal(true)}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg"
+              >
+                + Nova Turma / Importar
+              </button>
+            )}
+          </div>
+          
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {turmas.map(t => (
               <div key={t.id} className="bg-[var(--color-bg-header)] border border-white/15 p-5 rounded-2xl space-y-3">
@@ -788,6 +904,73 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
               </div>
             ))}
           </div>
+
+          {/* Modal Nova Turma */}
+          {showNovaTurmaModal && (
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
+                <h2 className="text-lg font-bold">Nova Turma / Importar</h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome da Turma *</label>
+                    <input
+                      type="text"
+                      value={novaTurmaNome}
+                      onChange={(e) => setNovaTurmaNome(e.target.value)}
+                      placeholder="Ex: Medicina 2026.2"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Arquivo de Lista (.pdf, .docx, .xlsx)</label>
+                    <input
+                      type="file"
+                      accept=".pdf, .docx, .xlsx, .csv"
+                      onChange={handleTurmaFileImport}
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    />
+                  </div>
+                  <button
+                    onClick={() => setShowNovaTurmaModal(false)}
+                    className="w-full py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal Preview Turma */}
+          {showTurmaImportPreviewModal && (
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-xl w-full p-6 shadow-2xl text-white space-y-4 max-h-[80vh] flex flex-col">
+                <h2 className="text-lg font-bold">Preview: {turmaImportRows.length} alunos encontrados</h2>
+                <div className="overflow-y-auto flex-1 border border-white/10 rounded-2xl p-3 space-y-2">
+                  {turmaImportRows.map((r, i) => (
+                    <div key={i} className="flex items-center justify-between bg-[var(--color-bg-header)] p-2.5 rounded-xl text-xs">
+                      <span className="font-mono text-[var(--color-primary)]">{r.ra}</span>
+                      <span className="font-medium text-white">{r.nome}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={() => setShowTurmaImportPreviewModal(false)}
+                    className="flex-1 py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={confirmTurmaImport}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] text-xs font-bold"
+                  >
+                    Confirmar Importação
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
