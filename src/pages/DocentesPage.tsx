@@ -91,14 +91,23 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       const token = session.data.session?.access_token;
 
       if (profIdEdit) {
-        // Atualização de dados (Nome e Papel)
+        // Atualização de dados (Nome, Email, Papel)
         const { error: updateError } = await supabase
           .from('professores')
-          .update({ nome: profNome, papel: profPapel })
+          .update({ 
+            nome: profNome, 
+            email: profEmail.trim().toLowerCase(),
+            papel: profPapel 
+          })
           .eq('id', profIdEdit);
-        if (updateError) throw updateError;
+        if (updateError) {
+          if (updateError.code === '23505') {
+            throw new Error('Este e-mail já está sendo utilizado por outro professor.');
+          }
+          throw updateError;
+        }
         
-        // Se PIN for enviado, trata-se de redefinição (requer RPC ou API, mantemos a chamada API aqui)
+        // Se PIN for enviado, trata-se de redefinição (requer API)
         if (profPin && /^\d{6}$/.test(profPin)) {
           const res = await fetch('/api/professores/redefinir-pin', {
             method: 'POST',
@@ -108,7 +117,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           if (!res.ok) throw new Error('Erro ao redefinir PIN.');
         }
       } else {
-        // Inserção direta (Nota: Requer que o usuário já exista no auth.users)
+        // Inserção direta
         const { error: insertError } = await supabase
           .from('professores')
           .insert({
@@ -620,16 +629,15 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                     <label className="block text-xs font-medium text-[#8CA0BD] mb-1">E-mail *</label>
                     <input
                       type="email"
-                      disabled={Boolean(profIdEdit)}
                       value={profEmail}
                       onChange={(e) => setProfEmail(e.target.value)}
                       placeholder="joao@uninove.br"
-                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white disabled:opacity-50"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">PIN de Acesso (Exatamente 6 dígitos) {profIdEdit ? '(Opcional)' : '*'}</label>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nova Senha/PIN (6 dígitos) {profIdEdit ? '(Opcional)' : '*'}</label>
                     <input
                       type="password"
                       inputMode="numeric"
