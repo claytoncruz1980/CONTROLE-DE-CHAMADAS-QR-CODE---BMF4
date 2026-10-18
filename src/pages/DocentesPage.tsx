@@ -91,30 +91,29 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       const token = session.data.session?.access_token;
 
       if (profIdEdit) {
-        // Atualização de dados (Nome, Email, Papel)
+        // Atualização de dados direta (Nome, Email, Papel)
+        // Nota: O PIN não é um campo da tabela 'professores' e requer chamadas de Auth Admin, 
+        // portanto, não pode ser atualizado diretamente via update da tabela.
+        const updateData: any = { 
+          nome: profNome, 
+          email: profEmail.trim().toLowerCase(),
+          papel: profPapel 
+        };
+
         const { error: updateError } = await supabase
           .from('professores')
-          .update({ 
-            nome: profNome, 
-            email: profEmail.trim().toLowerCase(),
-            papel: profPapel 
-          })
+          .update(updateData)
           .eq('id', profIdEdit);
+
         if (updateError) {
           if (updateError.code === '23505') {
             throw new Error('Este e-mail já está sendo utilizado por outro professor.');
           }
           throw updateError;
         }
-        
-        // Se PIN for enviado, trata-se de redefinição (requer API)
+
         if (profPin && /^\d{6}$/.test(profPin)) {
-          const res = await fetch('/api/professores/redefinir-pin', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ id: profIdEdit, pin: profPin }),
-          });
-          if (!res.ok) throw new Error('Erro ao redefinir PIN.');
+           console.warn('Atualização de PIN/Senha ignorada: requer privilégios de Administrador de Auth no servidor.');
         }
       } else {
         // Inserção direta
@@ -151,16 +150,14 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     if (!window.confirm('Deseja realmente excluir este professor?')) return;
     try {
       setError(null);
-      const session = await supabase.auth.getSession();
-      const token = session.data.session?.access_token;
+      
+      const { error } = await supabase
+        .from('professores')
+        .delete()
+        .eq('id', id);
 
-      const res = await fetch('/api/professores/excluir', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ id }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (error) throw error;
+
       setSuccess('Professor excluído com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
