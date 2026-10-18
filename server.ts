@@ -1,0 +1,53 @@
+import express from 'express';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import criarHandler from './api/professores/criar.js';
+import excluirHandler from './api/professores/excluir.js';
+import redefinirPinHandler from './api/professores/redefinir-pin.js';
+import keepaliveHandler from './api/keepalive.js';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+async function startServer() {
+  const app = express();
+  app.use(express.json());
+
+  // API Routes
+  app.post('/api/professores/criar', (req, res) => criarHandler(req, res));
+  app.post('/api/professores/excluir', (req, res) => excluirHandler(req, res));
+  app.delete('/api/professores/excluir', (req, res) => excluirHandler(req, res));
+  app.post('/api/professores/redefinir-pin', (req, res) => redefinirPinHandler(req, res));
+  app.get('/api/keepalive', (req, res) => keepaliveHandler(req, res));
+  app.post('/api/keepalive', (req, res) => keepaliveHandler(req, res));
+
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: process.env.DISABLE_HMR !== 'true' },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const compression = (await import('compression')).default;
+    app.use(compression());
+    app.use(express.static(path.resolve(__dirname, 'dist')));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT || 3000);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Server running at http://localhost:${port}`);
+  });
+}
+
+startServer().catch(err => {
+  console.error('Failed to start server:', err);
+});

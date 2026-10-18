@@ -1,0 +1,10 @@
+{
+  "name": "BMF4 – Medicina Uninove",
+  "description": "Controle de presença, faltas e notas de aulas de Medicina (teóricas, práticas e laboratório)",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
