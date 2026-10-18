@@ -54,7 +54,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
       onLoginSuccess();
     } catch (err: any) {
       console.error('Erro no login:', err);
-      setError('PIN incorreto ou e-mail inválido. Verifique seus dados.');
+      if (err.message === 'Email not confirmed') {
+        setError('E-mail ainda não confirmado. Verifique sua caixa de entrada ou altere as configurações no Supabase.');
+      } else {
+        setError('PIN incorreto ou e-mail inválido. Verifique seus dados.');
+      }
     } finally {
       setLoading(false);
     }
