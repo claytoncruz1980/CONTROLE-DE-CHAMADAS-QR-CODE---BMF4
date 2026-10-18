@@ -21,7 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
   return (
     <>
       {/* Mobile Bottom Bar */}
-      <nav aria-label="Navegação Principal" className="lg:hidden fixed bottom-0 left-0 right-0 bg-[#0B1730]/95 backdrop-blur-md border-t border-white/10 z-40 px-2 py-2 flex items-center justify-around shadow-2xl">
+      <nav aria-label="Navegação Principal" className="lg:hidden fixed bottom-0 left-0 right-0 bg-[var(--color-bg-header)]/95 backdrop-blur-md border-t border-white/10 z-40 px-1 py-2 flex items-center justify-around shadow-2xl">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -29,21 +29,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
             <button
               key={tab.id}
               onClick={() => onSelectTab(tab.id)}
-              className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all ${
+              className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-all ${
                 isActive
-                  ? 'bg-[#00BFA6] text-[#050B1E] font-bold shadow-md shadow-[#00BFA6]/20'
+                  ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold shadow-md shadow-[var(--color-primary)]/20'
                   : 'text-[#8CA0BD] hover:text-white'
               }`}
             >
               <Icon className="w-5 h-5 mb-1" />
-              <span className="text-[10px] tracking-tight">{tab.label}</span>
+              <span className="text-[10px] tracking-tight truncate max-w-full">{tab.label}</span>
             </button>
           );
         })}
       </nav>
 
       {/* Desktop Sidebar (≥ 1024px) */}
-      <aside aria-label="Painel Lateral" className="hidden lg:flex flex-col w-64 bg-[#0B1730] border-r border-white/10 shrink-0 min-h-[calc(100vh-130px)] p-4 space-y-2 sticky top-[130px]">
+      <aside aria-label="Painel Lateral" className="hidden lg:flex flex-col w-64 bg-[var(--color-bg-header)] border-r border-white/10 shrink-0 min-h-[calc(100vh-130px)] p-4 space-y-2 sticky top-[120px]">
         <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider px-3 mb-2">
           Navegação Acadêmica
         </div>
@@ -56,7 +56,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
               onClick={() => onSelectTab(tab.id)}
               className={`flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium transition-all ${
                 isActive
-                  ? 'bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold shadow-lg shadow-[#00BFA6]/20'
+                  ? 'bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold shadow-lg shadow-[var(--color-primary)]/20'
                   : 'text-[#8CA0BD] hover:text-white hover:bg-white/5'
               }`}
             >

@@ -5,8 +5,36 @@ import {
   Atividade, Chamada, Presenca, Nota, Atestado
 } from '../types/db';
 
-// Generic hook creator for Realtime tables
-function createRealtimeHook<T>(table: string, _primaryKey: string = 'id') {
+// Helper to fetch all rows beyond 1000 limit via pagination
+async function fetchAllRows(table: string, filterColumn?: string, filterValue?: any) {
+  let allData: any[] = [];
+  let from = 0;
+  const limit = 1000;
+  let hasMore = true;
+
+  while (hasMore) {
+    let query = supabase.from(table).select('*').range(from, from + limit - 1);
+    if (filterColumn && filterValue !== undefined) {
+      query = query.eq(filterColumn, filterValue);
+    }
+    const { data, error } = await query;
+    if (error) throw error;
+    if (data && data.length > 0) {
+      allData = allData.concat(data);
+      if (data.length < limit) {
+        hasMore = false;
+      } else {
+        from += limit;
+      }
+    } else {
+      hasMore = false;
+    }
+  }
+  return allData;
+}
+
+// Generic hook creator with targeted realtime updates
+function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
   return function useTableData(filterColumn?: string, filterValue?: any) {
     const [data, setData] = useState<T[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -15,13 +43,8 @@ function createRealtimeHook<T>(table: string, _primaryKey: string = 'id') {
     const fetchData = useCallback(async () => {
       try {
         setLoading(true);
-        let query = supabase.from(table).select('*');
-        if (filterColumn && filterValue !== undefined) {
-          query = query.eq(filterColumn, filterValue);
-        }
-        const { data: res, error: err } = await query;
-        if (err) throw err;
-        setData(res || []);
+        const res = await fetchAllRows(table, filterColumn, filterValue);
+        setData(res);
         setError(null);
       } catch (err: any) {
         console.error(`Erro ao carregar ${table}:`, err);
@@ -46,7 +69,38 @@ function createRealtimeHook<T>(table: string, _primaryKey: string = 'id') {
                 return;
               }
             }
-            fetchData();
+
+            // Apply targeted updates without full reload
+            setData(prev => {
+              const eventType = payload.eventType;
+              const newRecord = payload.new;
+              const oldRecord = payload.old;
+
+              if (eventType === 'INSERT') {
+                if (primaryKey === 'turma_id') {
+                  // composite primary key for turma_alunos
+                  const exists = prev.some((item: any) => item.turma_id === newRecord.turma_id && item.aluno_id === newRecord.aluno_id);
+                  return exists ? prev : [...prev, newRecord];
+                }
+                const exists = prev.some((item: any) => item[primaryKey] === newRecord[primaryKey]);
+                return exists ? prev : [...prev, newRecord];
+              }
+              if (eventType === 'UPDATE') {
+                if (primaryKey === 'turma_id') {
+                  return prev.map((item: any) =>
+                    item.turma_id === newRecord.turma_id && item.aluno_id === newRecord.aluno_id ? newRecord : item
+                  );
+                }
+                return prev.map((item: any) => (item[primaryKey] === newRecord[primaryKey] ? newRecord : item));
+              }
+              if (eventType === 'DELETE') {
+                if (primaryKey === 'turma_id') {
+                  return prev.filter((item: any) => !(item.turma_id === oldRecord.turma_id && item.aluno_id === oldRecord.aluno_id));
+                }
+                return prev.filter((item: any) => item[primaryKey] !== oldRecord[primaryKey]);
+              }
+              return prev;
+            });
           }
         )
         .subscribe((status: string) => {
@@ -109,8 +163,8 @@ export const dbOps = {
   },
 
   async vincularAlunoTurma(turma_id: string, aluno_id: string) {
-    const { error } = await supabase.from('turma_alunos').insert({ turma_id, aluno_id });
-    if (error && !error.message.includes('duplicate')) throw error;
+    const { error } = await supabase.from('turma_alunos').upsert({ turma_id, aluno_id }, { onConflict: 'turma_id,aluno_id', ignoreDuplicates: true });
+    if (error) throw error;
   },
   async desvincularAlunoTurma(turma_id: string, aluno_id: string) {
     const { error } = await supabase.from('turma_alunos').delete().eq('turma_id', turma_id).eq('aluno_id', aluno_id);
@@ -176,10 +230,31 @@ export const dbOps = {
     if (error) throw error;
   },
 
-  async upsertPresenca(presenca: { chamada_id: string; aluno_id: string; periodo: '1a' | '2a'; status: 'presente' | 'falta' | 'justificada'; origem: string; registrado_por?: string }) {
+  async encerrarChamadaRpc(chamada_id: string) {
+    const { data, error } = await supabase.rpc('encerrar_chamada', { p_chamada_id: chamada_id });
+    if (error) throw error;
+    return data;
+  },
+
+  async upsertPresenca(presenca: { chamada_id: string; aluno_id: string; periodo: '1a' | '2a'; status: 'presente' | 'falta' | 'justificada'; origem: string; registrado_por?: string; device_id?: string }) {
     const { data, error } = await supabase.from('presencas').upsert(presenca, { onConflict: 'chamada_id,aluno_id,periodo' }).select().single();
     if (error) throw error;
     return data;
+  },
+
+  async upsertPresencasBatch(presencasArray: any[]) {
+    const { data, error } = await supabase.from('presencas').upsert(presencasArray, { onConflict: 'chamada_id,aluno_id,periodo' }).select();
+    if (error) throw error;
+    return data;
+  },
+
+  async apagarPresencasPeriodo(chamada_id: string, periodo: string) {
+    let query = supabase.from('presencas').delete().eq('chamada_id', chamada_id);
+    if (periodo !== 'integral') {
+      query = query.eq('periodo', periodo);
+    }
+    const { error } = await query;
+    if (error) throw error;
   },
 
   async upsertNota(nota: { atividade_id: string; aluno_id: string; valor: number }) {

@@ -29,16 +29,27 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   atividades,
 }) => {
   const [filtroAlerta, setFiltroAlerta] = useState(false);
+  const [selectedDiscId, setSelectedDiscId] = useState<string>('todos');
+  const [selectedPeriodo, setSelectedPeriodo] = useState<'todos' | '1a' | '2a'>('todos');
 
   const turmaObj = turmas.find(t => t.id === selectedTurmaId);
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos.filter(a => alunoIdsInTurma.has(a.id));
-  const turmaChamadas = chamadas.filter(c => c.turma_id === selectedTurmaId);
-  const totalPeriodos = turmaChamadas.length * 2; // 1a and 2a per class
+
+  // Filtered closed classes
+  let turmaChamadas = chamadas.filter(c => c.turma_id === selectedTurmaId && c.status === 'encerrada');
+  if (selectedDiscId !== 'todos') {
+    turmaChamadas = turmaChamadas.filter(c => c.disciplina_id === selectedDiscId);
+  }
+  const totalChamadas = turmaChamadas.length;
+  const totalPeriodos = selectedPeriodo === 'todos' ? totalChamadas * 2 : totalChamadas;
 
   // Compute stats per student
   const studentStats = turmaAlunosList.map(aluno => {
-    const studentPresencas = presencas.filter(p => p.aluno_id === aluno.id && turmaChamadas.some(c => c.id === p.chamada_id));
+    let studentPresencas = presencas.filter(p => p.aluno_id === aluno.id && turmaChamadas.some(c => c.id === p.chamada_id));
+    if (selectedPeriodo !== 'todos') {
+      studentPresencas = studentPresencas.filter(p => p.periodo === selectedPeriodo);
+    }
     const presentes = studentPresencas.filter(p => p.status === 'presente' || p.status === 'justificada').length;
     const faltas = studentPresencas.filter(p => p.status === 'falta').length;
     const frequencia = totalPeriodos > 0 ? (presentes / totalPeriodos) * 100 : 100;
@@ -86,24 +97,45 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
   return (
     <div className="space-y-6 pb-20">
-      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <div className="w-10 h-10 rounded-xl bg-[#00BFA6]/10 text-[#00BFA6] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center">
               <BarChart2 className="w-5 h-5" />
             </div>
             <div>
               <h1 className="text-xl font-bold">Relatórios & Frequência</h1>
-              <p className="text-xs text-[#8CA0BD]">Acompanhamento de frequência e alertas acadêmicos</p>
+              <p className="text-xs text-[#8CA0BD]">Acompanhamento de frequência baseado em aulas encerradas</p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          <select
+            value={selectedDiscId}
+            onChange={(e) => setSelectedDiscId(e.target.value)}
+            className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
+          >
+            <option value="todos">Todas as Disciplinas</option>
+            {disciplinas.map(d => (
+              <option key={d.id} value={d.id}>{d.nome}</option>
+            ))}
+          </select>
+
+          <select
+            value={selectedPeriodo}
+            onChange={(e) => setSelectedPeriodo(e.target.value as any)}
+            className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
+          >
+            <option value="todos">1ª & 2ª Aula</option>
+            <option value="1a">Apenas 1ª Aula</option>
+            <option value="2a">Apenas 2ª Aula</option>
+          </select>
+
           <button
             onClick={() => setFiltroAlerta(!filtroAlerta)}
             className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all ${
-              filtroAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[#0B1730] border-white/10 text-[#8CA0BD]'
+              filtroAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD]'
             }`}
           >
             <AlertTriangle className="w-4 h-4" />
@@ -114,13 +146,13 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
             onClick={exportPDF}
             className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
           >
-            <Download className="w-4 h-4 text-[#00BFA6]" />
+            <Download className="w-4 h-4 text-[var(--color-primary)]" />
             <span>Exportar PDF</span>
           </button>
 
           <button
             onClick={exportExcel}
-            className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
+            className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>Exportar Excel</span>
@@ -128,7 +160,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         </div>
       </div>
 
-      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
@@ -155,7 +187,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                   </td>
                   <td className="py-3 px-4 text-center text-emerald-400 font-semibold">{presentes}</td>
                   <td className="py-3 px-4 text-center text-red-400 font-semibold">{faltas}</td>
-                  <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[#00BFA6]'}`}>
+                  <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>
                     {frequencia.toFixed(1)}%
                   </td>
                 </tr>

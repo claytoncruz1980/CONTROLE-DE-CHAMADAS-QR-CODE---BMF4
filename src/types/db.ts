@@ -76,7 +76,7 @@ export interface Chamada {
   id: string;
   turma_id: string;
   disciplina_id: string;
-  professor_id: string;
+  professor_id: string | null;
   categoria: CategoriaChamada;
   subtipo?: SubtipoChamada;
   atividade_id?: string;
@@ -99,8 +99,8 @@ export interface Presenca {
   periodo: PeriodoPresenca;
   status: StatusPresenca;
   origem: OrigemPresenca;
+  device_id?: string;
   registrado_por?: string;
-  created_id?: string;
   created_at: string;
   updated_at: string;
 }

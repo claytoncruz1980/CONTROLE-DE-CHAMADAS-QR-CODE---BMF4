@@ -1,1 +1,19 @@
 @import "tailwindcss";
+
+@theme {
+  --color-bg-app: #050B1E;
+  --color-bg-header: #0B1730;
+  --color-surface: #0F1B33;
+  --color-primary: #00BFA6;
+  --color-primary-2: #10B981;
+  --color-amber: #F59E0B;
+  --color-blue: #38BDF8;
+  --color-orange: #F97316;
+  --color-danger: #E11D48;
+}
+
+html, body {
+  background-color: var(--color-bg-app);
+  color: #E6EDF7;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}

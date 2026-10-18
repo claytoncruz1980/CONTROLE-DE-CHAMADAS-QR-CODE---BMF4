@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Professor, Aluno, Turma, Atestado } from '../types/db';
+import { Professor, Aluno, Turma, Atestado, Presenca } from '../types/db';
 import { dbOps } from '../data/repository';
-import { Users, UserPlus, FileUp, Trash2, CheckCircle, XCircle, AlertTriangle, Shield, Mail } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { Users, UserPlus, FileUp, Trash2, CheckCircle, XCircle, AlertTriangle, Shield, Mail, Key, Edit, Printer, FileText, Check, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import mammoth from 'mammoth';
+import QRCode from 'qrcode';
 
 interface DocentesPageProps {
   professores: Professor[];
@@ -10,6 +13,8 @@ interface DocentesPageProps {
   turmas: Turma[];
   turmaAlunos: { turma_id: string; aluno_id: string }[];
   atestados: Atestado[];
+  presencas: Presenca[];
+  chamadas: any[];
   currentProfessor: Professor | null;
   selectedTurmaId: string;
 }
@@ -20,28 +25,130 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   turmas,
   turmaAlunos,
   atestados,
+  presencas,
+  chamadas,
   currentProfessor,
   selectedTurmaId,
 }) => {
   const [subTab, setSubTab] = useState<'professores' | 'alunos' | 'turmas' | 'atestados'>('alunos');
   const [searchQuery, setSearchQuery] = useState('');
+  const [filtroAlerta, setFiltroAlerta] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Professor Modals
+  const [showProfModal, setShowProfModal] = useState(false);
+  const [profNome, setProfNome] = useState('');
+  const [profEmail, setProfEmail] = useState('');
+  const [profPin, setProfPin] = useState('');
+  const [profPapel, setProfPapel] = useState<'admin' | 'professor'>('professor');
+  const [profIdEdit, setProfIdEdit] = useState<string | null>(null);
+
+  // Aluno Modal
   const [showNovoAlunoModal, setShowNovoAlunoModal] = useState(false);
   const [novoRa, setNovoRa] = useState('');
   const [novoNome, setNovoNome] = useState('');
   const [novoEmail, setNovoEmail] = useState('');
   const [novoCurso, setNovoCurso] = useState('Medicina');
-  const [error, setError] = useState<string | null>(null);
+
+  // Import Modal Preview
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importRows, setImportRows] = useState<{ ra: string; nome: string; email?: string }[]>([]);
+  const [importSummary, setImportSummary] = useState<any>(null);
 
   const isAdmin = currentProfessor?.papel === 'admin';
 
-  // Alunos list
+  // Alunos list & stats
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos.filter(a => alunoIdsInTurma.has(a.id));
-  const filteredAlunos = turmaAlunosList.filter(a =>
-    a.nome.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    a.ra.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const turmaChamadas = chamadas.filter(c => c.turma_id === selectedTurmaId);
+  const totalPeriodos = turmaChamadas.length * 2;
 
+  const alunoStats = turmaAlunosList.map(aluno => {
+    const studentPresencas = presencas.filter(p => p.aluno_id === aluno.id && turmaChamadas.some(c => c.id === p.chamada_id));
+    const presentes = studentPresencas.filter(p => p.status === 'presente' || p.status === 'justificada').length;
+    const frequencia = totalPeriodos > 0 ? (presentes / totalPeriodos) * 100 : 100;
+    return { aluno, frequencia: Math.min(frequencia, 100) };
+  });
+
+  const filteredAlunos = alunoStats.filter(s => {
+    const matchesQuery = s.aluno.nome.toLowerCase().includes(searchQuery.toLowerCase()) || s.aluno.ra.toLowerCase().includes(searchQuery.toLowerCase());
+    if (filtroAlerta) return matchesQuery && s.frequencia < 75;
+    return matchesQuery;
+  });
+
+  // Professor CRUD actions via Serverless APIs
+  const handleSalvarProfessor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profNome || !profEmail || (!profIdEdit && (!profPin || !/^\d{6}$/.test(profPin)))) {
+      setError('Preencha todos os campos. O PIN deve ter exatamente 6 dígitos numéricos.');
+      return;
+    }
+
+    try {
+      setError(null);
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
+      if (profIdEdit) {
+        // Update professor profile or PIN
+        if (profPin && /^\d{6}$/.test(profPin)) {
+          const res = await fetch('/api/professores/redefinir-pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ id: profIdEdit, pin: profPin }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+        }
+        await dbOps.atualizarAluno(profIdEdit, { nome: profNome } as any); // or direct table update
+        await supabase.from('professores').update({ nome: profNome, papel: profPapel }).eq('id', profIdEdit);
+      } else {
+        const res = await fetch('/api/professores/criar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ nome: profNome, email: profEmail.trim().toLowerCase(), pin: profPin, papel: profPapel }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+      }
+
+      setShowProfModal(false);
+      setProfNome('');
+      setProfEmail('');
+      setProfPin('');
+      setProfIdEdit(null);
+      setSuccess('Professor salvo com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Erro ao salvar professor:', err);
+      setError(err.message || 'Erro ao salvar professor.');
+    }
+  };
+
+  const handleExcluirProfessor = async (id: string) => {
+    if (!window.confirm('Deseja realmente excluir este professor?')) return;
+    try {
+      setError(null);
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
+      const res = await fetch('/api/professores/excluir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setSuccess('Professor excluído com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Erro ao excluir professor:', err);
+      setError(err.message || 'Erro ao excluir professor.');
+    }
+  };
+
+  // Aluno Actions
   const handleCriarAluno = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!novoRa || !novoNome) {
@@ -50,8 +157,8 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     }
     try {
       setError(null);
-      const aluno = await dbOps.criarAluno({ ra: novoRa, nome: novoNome, email: novoEmail, curso: novoCurso });
-      if (selectedTurmaId) {
+      const aluno = await dbOps.criarAluno({ ra: novoRa.trim(), nome: novoNome.trim(), email: novoEmail.trim(), curso: novoCurso });
+      if (selectedTurmaId && aluno?.id) {
         await dbOps.vincularAlunoTurma(selectedTurmaId, aluno.id);
       }
       setNovoRa('');
@@ -61,6 +168,17 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     } catch (err: any) {
       console.error('Erro ao criar aluno:', err);
       setError(err.message || 'Erro ao cadastrar aluno.');
+    }
+  };
+
+  const handleExcluirAluno = async (alunoId: string) => {
+    if (!window.confirm('Excluir este aluno removerá permanentemente seu cadastro, presenças e notas.')) return;
+    try {
+      setError(null);
+      await dbOps.excluirAluno(alunoId);
+    } catch (err: any) {
+      console.error('Erro ao excluir aluno:', err);
+      setError(err.message || 'Erro ao excluir aluno.');
     }
   };
 
@@ -81,43 +199,113 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Advanced File Import (Excel, CSV, Word, Text)
+  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedTurmaId) return;
 
     try {
-      const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data);
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      const rows: any[] = XLSX.utils.sheet_to_json(sheet);
+      setError(null);
+      const fileName = file.name.toLowerCase();
+      let parsedRows: { ra: string; nome: string; email?: string }[] = [];
 
-      for (const row of rows) {
-        const ra = String(row.RA || row.ra || row.Matricula || row.matricula || '').trim();
-        const nome = String(row.Nome || row.nome || '').trim();
-        if (ra && nome) {
-          // Upsert aluno
-          let aluno = alunos.find(a => a.ra === ra);
-          if (!aluno) {
-            aluno = await dbOps.criarAluno({ ra, nome, curso: 'Medicina' });
+      if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls') || fileName.endsWith('.csv')) {
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data);
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows: any[] = XLSX.utils.sheet_to_json(sheet);
+        parsedRows = rows.map(r => ({
+          ra: String(r.RA || r.ra || r.Matricula || r.matricula || '').trim(),
+          nome: String(r.Nome || r.nome || '').trim(),
+          email: String(r.Email || r.email || '').trim(),
+        })).filter(r => r.ra && r.nome);
+      } else if (fileName.endsWith('.docx')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await mammoth.extractRawText({ arrayBuffer });
+        const lines = result.value.split('\n');
+        for (const line of lines) {
+          const parts = line.split('\t').length > 1 ? line.split('\t') : line.split(' - ');
+          if (parts.length >= 2) {
+            parsedRows.push({ ra: parts[0].trim(), nome: parts[1].trim() });
           }
-          if (aluno?.id) {
-            await dbOps.vincularAlunoTurma(selectedTurmaId, aluno.id);
+        }
+      } else {
+        const text = await file.text();
+        const lines = text.split('\n');
+        for (const line of lines) {
+          const parts = line.split('\t').length > 1 ? line.split('\t') : line.split(',');
+          if (parts.length >= 2) {
+            parsedRows.push({ ra: parts[0].trim(), nome: parts[1].trim() });
           }
         }
       }
-      alert('Importação realizada com sucesso!');
+
+      setImportRows(parsedRows);
+      setShowImportModal(true);
     } catch (err: any) {
-      console.error('Erro ao importar arquivo:', err);
-      setError('Erro ao processar arquivo Excel/CSV. Verifique o formato.');
+      console.error('Erro ao ler arquivo:', err);
+      setError('Erro ao processar arquivo. Verifique o formato.');
     }
+  };
+
+  const confirmBatchImport = async () => {
+    let novos = 0;
+    let jaExistiam = 0;
+    let comErro = 0;
+
+    for (const row of importRows) {
+      try {
+        let aluno = alunos.find(a => a.ra === row.ra);
+        if (!aluno) {
+          aluno = await dbOps.criarAluno({ ra: row.ra, nome: row.nome, email: row.email, curso: 'Medicina' });
+          novos++;
+        } else {
+          jaExistiam++;
+        }
+        if (aluno?.id) {
+          await dbOps.vincularAlunoTurma(selectedTurmaId, aluno.id);
+        }
+      } catch (err) {
+        comErro++;
+      }
+    }
+
+    setImportSummary({ novos, jaExistiam, comErro });
+    setShowImportModal(false);
+    setSuccess(`Importação concluída: ${novos} novos, ${jaExistiam} já existiam, ${comErro} com erro.`);
+    setTimeout(() => setSuccess(null), 5000);
+  };
+
+  // Batch QR printing for students
+  const handlePrintQrBatch = async () => {
+    const win = window.open('', '_blank');
+    if (!win) return;
+
+    let html = `<html><head><title>QRs dos Alunos - BMF4</title><style>
+      body { font-family: sans-serif; padding: 20px; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+      .card { border: 1px solid #ccc; padding: 15px; text-align: center; border-radius: 8px; page-break-inside: avoid; }
+      .name { font-weight: bold; font-size: 14px; margin-top: 8px; }
+      .ra { font-size: 12px; color: #666; font-family: monospace; }
+    </style></head><body><h2>Turma • QRs de Identificação dos Alunos</h2><div class="grid">`;
+
+    for (const aluno of turmaAlunosList) {
+      const qrUrl = await QRCode.toDataURL(aluno.ra, { width: 150, margin: 1 });
+      html += `<div class="card"><img src="${qrUrl}" /><div class="name">${aluno.nome}</div><div class="ra">RA: ${aluno.ra}</div></div>`;
+    }
+
+    html += `</div></body></html>`;
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 500);
   };
 
   return (
     <div className="space-y-6 pb-20">
-      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#00BFA6]/10 text-[#00BFA6] flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center">
             <Users className="w-5 h-5" />
           </div>
           <div>
@@ -131,7 +319,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           <button
             onClick={() => setSubTab('alunos')}
             className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-              subTab === 'alunos' ? 'bg-[#00BFA6] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
+              subTab === 'alunos' ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] shadow-md' : 'text-[#8CA0BD] hover:text-white'
             }`}
           >
             Alunos ({turmaAlunosList.length})
@@ -139,7 +327,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           <button
             onClick={() => setSubTab('professores')}
             className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-              subTab === 'professores' ? 'bg-[#00BFA6] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
+              subTab === 'professores' ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] shadow-md' : 'text-[#8CA0BD] hover:text-white'
             }`}
           >
             Professores ({professores.length})
@@ -147,7 +335,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           <button
             onClick={() => setSubTab('turmas')}
             className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-              subTab === 'turmas' ? 'bg-[#00BFA6] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
+              subTab === 'turmas' ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] shadow-md' : 'text-[#8CA0BD] hover:text-white'
             }`}
           >
             Turmas ({turmas.length})
@@ -155,7 +343,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           <button
             onClick={() => setSubTab('atestados')}
             className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-              subTab === 'atestados' ? 'bg-[#00BFA6] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
+              subTab === 'atestados' ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] shadow-md' : 'text-[#8CA0BD] hover:text-white'
             }`}
           >
             Atestados ({atestados.length})
@@ -169,46 +357,69 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
         </div>
       )}
 
+      {success && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 p-4 rounded-2xl text-sm flex items-center gap-2">
+          <CheckCircle className="w-5 h-5" />
+          <span>{success}</span>
+        </div>
+      )}
+
       {/* Alunos SubTab */}
       {subTab === 'alunos' && (
         <div className="space-y-6">
-          <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-lg font-bold">Gestão de Alunos & Matrículas BMF4</h2>
-              <p className="text-xs text-[#8CA0BD]">Cadastre, edite dados e importe listas oficiais via Excel/CSV.</p>
+              <p className="text-xs text-[#8CA0BD]">Cadastre, edite dados e importe listas oficiais via Excel/CSV ou Word.</p>
             </div>
 
             <div className="flex items-center gap-3 flex-wrap">
+              <button
+                onClick={() => setFiltroAlerta(!filtroAlerta)}
+                className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all ${
+                  filtroAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD]'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4" />
+                <span>Alerta &lt;75%</span>
+              </button>
+
+              <button
+                onClick={handlePrintQrBatch}
+                className="py-2 px-3.5 rounded-xl bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium hover:bg-white/5 flex items-center gap-2"
+              >
+                <Printer className="w-4 h-4 text-[var(--color-primary)]" />
+                <span>Imprimir QRs</span>
+              </button>
+
               {isAdmin && (
-                <>
-                  <button
-                    onClick={handleLimparTurma}
-                    className="py-2 px-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/20"
-                  >
-                    Limpar Turma
-                  </button>
-
-                  <label className="py-2 px-3.5 rounded-xl bg-[#0B1730] border border-white/10 text-white text-xs font-medium hover:bg-white/5 cursor-pointer flex items-center gap-2">
-                    <FileUp className="w-4 h-4 text-[#00BFA6]" />
-                    <span>Importar Arquivo</span>
-                    <input type="file" accept=".xlsx, .xls, .csv" onChange={handleFileUpload} className="hidden" />
-                  </label>
-
-                  <button
-                    onClick={() => setShowNovoAlunoModal(true)}
-                    className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg"
-                  >
-                    + Novo Aluno
-                  </button>
-                </>
+                <button
+                  onClick={handleLimparTurma}
+                  className="py-2 px-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/20"
+                >
+                  Limpar Turma
+                </button>
               )}
+
+              <label className="py-2 px-3.5 rounded-xl bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium hover:bg-white/5 cursor-pointer flex items-center gap-2">
+                <FileUp className="w-4 h-4 text-[var(--color-primary)]" />
+                <span>Importar Arquivo</span>
+                <input type="file" accept=".xlsx, .xls, .csv, .docx, .txt" onChange={handleFileImport} className="hidden" />
+              </label>
+
+              <button
+                onClick={() => setShowNovoAlunoModal(true)}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg"
+              >
+                + Novo Aluno
+              </button>
             </div>
           </div>
 
           {/* Modal Novo Aluno */}
           {showNovoAlunoModal && (
-            <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-              <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
                 <h2 className="text-lg font-bold">Cadastrar Novo Aluno</h2>
                 <form onSubmit={handleCriarAluno} className="space-y-4">
                   <div>
@@ -218,7 +429,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       value={novoRa}
                       onChange={(e) => setNovoRa(e.target.value)}
                       placeholder="Ex: 20261023"
-                      className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
                   </div>
@@ -229,7 +440,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       value={novoNome}
                       onChange={(e) => setNovoNome(e.target.value)}
                       placeholder="Ex: Ana Souza Lima"
-                      className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
                   </div>
@@ -240,7 +451,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       value={novoEmail}
                       onChange={(e) => setNovoEmail(e.target.value)}
                       placeholder="ana.lima@aluno.uninove.br"
-                      className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                     />
                   </div>
                   <div className="flex gap-3 pt-2">
@@ -253,7 +464,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 py-2.5 rounded-xl bg-[#00BFA6] text-[#050B1E] text-xs font-bold"
+                      className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
                     >
                       Salvar Aluno
                     </button>
@@ -263,13 +474,44 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
             </div>
           )}
 
-          <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+          {/* Modal Pré-visualização Importação */}
+          {showImportModal && (
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-xl w-full p-6 shadow-2xl text-white space-y-4 max-h-[80vh] flex flex-col">
+                <h2 className="text-lg font-bold">Pré-visualização da Importação ({importRows.length} alunos)</h2>
+                <div className="overflow-y-auto flex-1 border border-white/10 rounded-2xl p-3 space-y-2">
+                  {importRows.map((r, i) => (
+                    <div key={i} className="flex items-center justify-between bg-[var(--color-bg-header)] p-2.5 rounded-xl text-xs">
+                      <span className="font-mono text-[var(--color-primary)]">{r.ra}</span>
+                      <span className="font-medium text-white">{r.nome}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={() => setShowImportModal(false)}
+                    className="flex-1 py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={confirmBatchImport}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] text-xs font-bold"
+                  >
+                    Confirmar Importação em Lote
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
             <input
               type="text"
               placeholder="Buscar aluno por nome ou RA..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-[#8CA0BD]"
+              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-[#8CA0BD]"
             />
 
             <div className="overflow-x-auto">
@@ -278,19 +520,41 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                   <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
                     <th className="py-3 px-4">RA</th>
                     <th className="py-3 px-4">Nome</th>
-                    <th className="py-3 px-4">E-mail</th>
-                    <th className="py-3 px-4">Curso</th>
+                    <th className="py-3 px-4 text-center">Frequência</th>
+                    <th className="py-3 px-4 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {filteredAlunos.map(aluno => (
-                    <tr key={aluno.id} className="hover:bg-white/[0.02]">
-                      <td className="py-3 px-4 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
-                      <td className="py-3 px-4 font-medium text-white">{aluno.nome}</td>
-                      <td className="py-3 px-4 text-[#8CA0BD]">{aluno.email || '-'}</td>
-                      <td className="py-3 px-4 text-[#8CA0BD]">{aluno.curso || 'Medicina'}</td>
-                    </tr>
-                  ))}
+                  {filteredAlunos.map(({ aluno, frequencia }) => {
+                    const isAlerta = frequencia < 75;
+                    return (
+                      <tr key={aluno.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-4 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
+                        <td className="py-3 px-4 font-medium text-white flex items-center gap-2">
+                          {aluno.nome}
+                          {isAlerta && (
+                            <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold">
+                              &lt;75%
+                            </span>
+                          )}
+                        </td>
+                        <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>
+                          {frequencia.toFixed(1)}%
+                        </td>
+                        <td className="py-3 px-4 text-right space-x-2">
+                          {isAdmin && (
+                            <button
+                              onClick={() => handleExcluirAluno(aluno.id)}
+                              className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25"
+                              title="Excluir Aluno"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -300,9 +564,103 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
       {/* Professores SubTab */}
       {subTab === 'professores' && (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <h2 className="text-lg font-bold">Corpo Docente Cadastrado</h2>
-          <div className="overflow-x-auto">
+        <div className="space-y-6">
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold">Corpo Docente Cadastrado</h2>
+              <p className="text-xs text-[#8CA0BD]">Gerenciamento de professores e administradores do sistema.</p>
+            </div>
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setProfNome('');
+                  setProfEmail('');
+                  setProfPin('');
+                  setProfPapel('professor');
+                  setProfIdEdit(null);
+                  setShowProfModal(true);
+                }}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg"
+              >
+                + Novo Professor
+              </button>
+            )}
+          </div>
+
+          {/* Modal Professor */}
+          {showProfModal && (
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
+                <h2 className="text-lg font-bold">{profIdEdit ? 'Editar Professor' : 'Novo Professor'}</h2>
+                <form onSubmit={handleSalvarProfessor} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome Completo *</label>
+                    <input
+                      type="text"
+                      value={profNome}
+                      onChange={(e) => setProfNome(e.target.value)}
+                      placeholder="Ex: Prof. Dr. João"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">E-mail *</label>
+                    <input
+                      type="email"
+                      disabled={Boolean(profIdEdit)}
+                      value={profEmail}
+                      onChange={(e) => setProfEmail(e.target.value)}
+                      placeholder="joao@uninove.br"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white disabled:opacity-50"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">PIN de Acesso (Exatamente 6 dígitos) {profIdEdit ? '(Opcional)' : '*'}</label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={profPin}
+                      onChange={(e) => setProfPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="123456"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white font-mono tracking-widest"
+                      required={!profIdEdit}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Papel *</label>
+                    <select
+                      value={profPapel}
+                      onChange={(e) => setProfPapel(e.target.value as any)}
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    >
+                      <option value="professor">Professor</option>
+                      <option value="admin">Administrador Geral</option>
+                    </select>
+                  </div>
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowProfModal(false)}
+                      className="flex-1 py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
+                    >
+                      Salvar
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
@@ -310,6 +668,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                   <th className="py-3 px-4">E-mail</th>
                   <th className="py-3 px-4">Papel</th>
                   <th className="py-3 px-4 text-center">Status</th>
+                  {isAdmin && <th className="py-3 px-4 text-right">Ações</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -320,12 +679,37 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       {p.papel === 'admin' && <span className="text-amber-400 text-xs">★ Admin</span>}
                     </td>
                     <td className="py-3 px-4 text-[#8CA0BD]">{p.email}</td>
-                    <td className="py-3 px-4 uppercase text-xs font-bold text-[#00BFA6]">{p.papel}</td>
+                    <td className="py-3 px-4 uppercase text-xs font-bold text-[var(--color-primary)]">{p.papel}</td>
                     <td className="py-3 px-4 text-center">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${p.ativo ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
                         {p.ativo ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>
+                    {isAdmin && (
+                      <td className="py-3 px-4 text-right space-x-2">
+                        <button
+                          onClick={() => {
+                            setProfIdEdit(p.id);
+                            setProfNome(p.nome);
+                            setProfEmail(p.email);
+                            setProfPapel(p.papel as any);
+                            setProfPin('');
+                            setShowProfModal(true);
+                          }}
+                          className="p-1.5 rounded-lg bg-white/5 text-white hover:bg-white/10"
+                          title="Editar / Redefinir PIN"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleExcluirProfessor(p.id)}
+                          className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25"
+                          title="Excluir Professor"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -336,11 +720,11 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
       {/* Turmas SubTab */}
       {subTab === 'turmas' && (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
           <h2 className="text-lg font-bold">Turmas de Medicina BMF4</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {turmas.map(t => (
-              <div key={t.id} className="bg-[#0B1730] border border-white/15 p-5 rounded-2xl space-y-3">
+              <div key={t.id} className="bg-[var(--color-bg-header)] border border-white/15 p-5 rounded-2xl space-y-3">
                 <div className="font-bold text-white text-base">{t.nome}</div>
                 <div className="text-xs text-[#8CA0BD]">Semestre: {t.semestre}</div>
                 <div className="text-xs text-emerald-400 font-semibold">{t.ativa ? 'Turma Ativa' : 'Arquivada'}</div>
@@ -352,7 +736,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
       {/* Atestados SubTab */}
       {subTab === 'atestados' && (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
           <h2 className="text-lg font-bold">Atestados Médicos</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

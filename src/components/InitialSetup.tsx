@@ -15,8 +15,8 @@ export const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) =
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nome || !email || !pin || pin.length < 4) {
-      setError('Preencha todos os campos. O PIN deve ter pelo menos 4 dígitos.');
+    if (!nome || !email || !pin || !/^\d{6}$/.test(pin)) {
+      setError('Preencha todos os campos. O PIN deve ter exatamente 6 dígitos numéricos.');
       return;
     }
 
@@ -24,38 +24,24 @@ export const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) =
       setLoading(true);
       setError(null);
 
-      // Sign up auth user
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password: pin,
-        options: {
-          data: { nome, papel: 'admin' }
-        }
+      const res = await fetch('/api/professores/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome, email: email.trim().toLowerCase(), pin }),
       });
 
-      if (authError) throw authError;
-      if (!authData.user) throw authError || new Error('Falha ao criar usuário de autenticação.');
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Erro ao criar administrador inicial.');
+      }
 
-      const userId = authData.user.id;
-
-      // Insert professor as admin
-      const { error: insError } = await supabase.from('professores').insert({
-        id: userId,
-        nome,
-        email,
-        papel: 'admin',
-        ativo: true
-      });
-
-      if (insError) throw insError;
-
-      // Sign in automatically
+      // Automatically sign in
       const { error: loginError } = await supabase.auth.signInWithPassword({
-        email,
-        password: pin
+        email: email.trim().toLowerCase(),
+        password: pin,
       });
-      if (loginError) throw loginError;
 
+      if (loginError) throw loginError;
       onSetupComplete();
     } catch (err: any) {
       console.error('Erro na configuração inicial:', err);
@@ -66,13 +52,13 @@ export const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) =
   };
 
   return (
-    <div className="min-h-screen bg-[#050B1E] text-[#E6EDF7] flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-[#0F1B33] border border-[#00BFA6]/30 rounded-3xl p-8 shadow-2xl">
-        <div className="flex items-center justify-center w-16 h-16 bg-[#00BFA6]/10 text-[#00BFA6] rounded-2xl mx-auto mb-6">
+    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex items-center justify-center p-6">
+      <div className="max-w-md w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-8 shadow-2xl">
+        <div className="flex items-center justify-center w-16 h-16 bg-[var(--color-primary)]/10 text-[var(--color-primary)] rounded-2xl mx-auto mb-6">
           <ShieldCheck className="w-8 h-8" />
         </div>
         <div className="text-center mb-8">
-          <span className="inline-block px-3 py-1 rounded-full bg-[#00BFA6]/10 text-[#00BFA6] text-xs font-semibold mb-3 border border-[#00BFA6]/20">
+          <span className="inline-block px-3 py-1 rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)] text-xs font-semibold mb-3 border border-[var(--color-primary)]/20">
             CONFIGURAÇÃO INICIAL • BMF4
           </span>
           <h1 className="text-2xl font-bold tracking-tight">Criar Administrador Geral</h1>
@@ -97,7 +83,7 @@ export const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) =
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 placeholder="Ex: Prof. Dr. Carlos Silva"
-                className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-[#E6EDF7] placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[#00BFA6]"
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-[#E6EDF7] placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)]"
                 required
               />
             </div>
@@ -112,23 +98,24 @@ export const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) =
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="carlos.silva@uninove.br"
-                className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-[#E6EDF7] placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[#00BFA6]"
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-[#E6EDF7] placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)]"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5 uppercase tracking-wider">PIN de Acesso (Senha numérica)</label>
+            <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5 uppercase tracking-wider">PIN de Acesso (Exatamente 6 dígitos)</label>
             <div className="relative">
               <Lock className="absolute left-3.5 top-3.5 w-4 h-4 text-[#8CA0BD]" />
               <input
                 type="password"
+                inputMode="numeric"
                 maxLength={6}
                 value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="Mínimo 4 dígitos (Ex: 123456)"
-                className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-[#E6EDF7] placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[#00BFA6]"
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="123456"
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-[#E6EDF7] placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)] font-mono tracking-widest"
                 required
               />
             </div>
@@ -137,7 +124,7 @@ export const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) =
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-4 bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold rounded-xl shadow-lg hover:opacity-95 transition-opacity flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full py-3.5 px-4 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold rounded-xl shadow-lg hover:opacity-95 transition-opacity flex items-center justify-center gap-2 disabled:opacity-50"
           >
             <UserPlus className="w-5 h-5" />
             {loading ? 'Criando Administrador...' : 'Criar Administrador e Iniciar'}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { isSupabaseConfigured, missingSupabaseVars, supabase } from './lib/supabase';
 import { ErrorScreen } from './components/ErrorScreen';
 import { InitialSetup } from './components/InitialSetup';
@@ -24,37 +24,14 @@ import {
 } from './data/repository';
 import { dbOps } from './data/repository';
 import { Professor } from './types/db';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 export default function App() {
   if (!isSupabaseConfigured) {
     return <ErrorScreen missingVars={missingSupabaseVars} />;
   }
 
-  const [session, setSession] = useState<any>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [currentProfessor, setCurrentProfessor] = useState<Professor | null>(null);
-  const [activeTab, setActiveTab] = useState<TabType>('chamada');
-  const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
-  const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
-  const [telaoChamadaId, setTelaoChamadaId] = useState<string | undefined>(undefined);
-  const [connectionStatus, setConnectionStatus] = useState<'synced' | 'reconnecting' | 'disconnected'>('synced');
-
-  // Data hooks
-  const { data: professores, refetch: refetchProfs } = useProfessores();
-  const { data: turmas } = useTurmas();
-  const { data: disciplinas } = useDisciplinas();
-  const { data: alunos } = useAlunos();
-  const { data: turmaAlunos } = useTurmaAlunos();
-  const { data: vinculos } = useVinculos();
-  const { data: atividades } = useAtividades();
-  const { data: chamadas } = useChamadas();
-  const { data: presencas } = usePresencas();
-  const { data: notas } = useNotas();
-  const { data: atestados } = useAtestados();
-
-  // Handle URL paths for public telao or student checkin
+  // Handle URL paths for public telao or student checkin FIRST (before any hooks)
   const path = window.location.pathname;
   const searchParams = new URLSearchParams(window.location.search);
   const checkinToken = searchParams.get('t');
@@ -70,8 +47,47 @@ export default function App() {
     return <StudentCheckinPage token={checkinToken} />;
   }
 
+  return <PainelDocente />;
+}
+
+function PainelDocente() {
+  const [session, setSession] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [sistemaInit, setSistemaInit] = useState<boolean | null>(null);
+  const [initLoading, setInitLoading] = useState(true);
+  const [initError, setInitError] = useState<string | null>(null);
+
+  const [currentProfessor, setCurrentProfessor] = useState<Professor | null>(null);
+  const [activeTab, setActiveTab] = useState<TabType>('chamada');
+  const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
+  const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
+  const [telaoChamadaId, setTelaoChamadaId] = useState<string | undefined>(undefined);
+  const [connectionStatus, setConnectionStatus] = useState<'synced' | 'reconnecting' | 'disconnected'>('synced');
+
+  // Check if system is initialized (sistema_inicializado RPC)
+  const checkSistemaInit = useCallback(async () => {
+    try {
+      setInitLoading(true);
+      setInitError(null);
+      const { data, error } = await supabase.rpc('sistema_inicializado');
+      if (error) throw error;
+      setSistemaInit(Boolean(data));
+    } catch (err: any) {
+      console.error('Erro ao verificar inicialização:', err);
+      setInitError(err.message || 'Erro ao conectar ao Supabase.');
+    } finally {
+      setInitLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }: { data: any }) => {
+    checkSistemaInit();
+  }, [checkSistemaInit]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }: { data: { session: any } }) => {
       setSession(data?.session);
       setAuthLoading(false);
     });
@@ -84,66 +100,138 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // Data hooks (only active when session is present)
+  const { data: professores, refetch: refetchProfs } = useProfessores();
+  const { data: turmas } = useTurmas();
+  const { data: disciplinas } = useDisciplinas();
+  const { data: alunos } = useAlunos();
+  const { data: turmaAlunos } = useTurmaAlunos();
+  const { data: vinculos } = useVinculos();
+  const { data: atividades } = useAtividades();
+  const { data: chamadas } = useChamadas();
+  const { data: presencas } = usePresencas();
+  const { data: notas } = useNotas();
+  const { data: atestados } = useAtestados();
+
+  // Connection monitoring
+  useEffect(() => {
+    const handleOnline = () => setConnectionStatus('synced');
+    const handleOffline = () => setConnectionStatus('disconnected');
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const channel = supabase.channel('system_status').subscribe((status: string) => {
+      if (status === 'SUBSCRIBED') setConnectionStatus('synced');
+      else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') setConnectionStatus('reconnecting');
+      else if (status === 'CLOSED') setConnectionStatus('disconnected');
+    });
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
   // Update currentProfessor when session or professores list changes
   useEffect(() => {
     if (session?.user) {
       const prof = professores.find(p => p.id === session.user.id);
       if (prof) {
-        setCurrentProfessor(prof);
-      } else {
-        // Fallback metadata
-        setCurrentProfessor({
-          id: session.user.id,
-          nome: session.user.user_metadata?.nome || 'Professor',
-          email: session.user.email || '',
-          papel: session.user.user_metadata?.papel || 'professor',
-          ativo: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
+        if (!prof.ativo) {
+          supabase.auth.signOut();
+          setCurrentProfessor(null);
+          alert('Seu acesso foi removido ou desativado.');
+        } else {
+          setCurrentProfessor(prof);
+        }
+      } else if (professores.length > 0) {
+        supabase.auth.signOut();
+        setCurrentProfessor(null);
       }
     } else {
       setCurrentProfessor(null);
+      setTelaoChamadaId(undefined);
     }
   }, [session, professores]);
 
   // Set default selected turma when turmas load
   useEffect(() => {
-    if (turmas.length > 0 && !selectedTurmaId) {
+    if (turmas.length > 0 && (!selectedTurmaId || !turmas.some(t => t.id === selectedTurmaId))) {
       setSelectedTurmaId(turmas[0].id);
     }
   }, [turmas, selectedTurmaId]);
 
-  if (authLoading) {
+  if (initLoading || authLoading) {
     return (
-      <div className="min-h-screen bg-[#050B1E] text-white flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-[#00BFA6]"></div>
+      <div className="min-h-screen bg-[var(--color-bg-app)] text-white flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-[var(--color-primary)]"></div>
       </div>
     );
   }
 
-  // If no professors in database, show Initial Setup
-  if (professores.length === 0) {
-    return <InitialSetup onSetupComplete={() => refetchProfs()} />;
+  if (initError) {
+    return (
+      <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[var(--color-surface)] border border-red-500/30 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-16 h-16 bg-red-500/10 text-red-400 rounded-full flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-bold">Erro de Conexão com o Supabase</h1>
+          <p className="text-xs text-[#8CA0BD]">{initError}</p>
+          <button
+            onClick={checkSistemaInit}
+            className="py-2.5 px-6 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs inline-flex items-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Tentar de novo</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // If system is not initialized (no professors in database), show InitialSetup
+  if (sistemaInit === false || professores.length === 0) {
+    return (
+      <InitialSetup
+        onSetupComplete={() => {
+          setSistemaInit(true);
+          refetchProfs();
+        }}
+      />
+    );
   }
 
   // If not logged in, show Login Screen
   if (!session) {
-    return <LoginScreen onLoginSuccess={() => refetchProfs()} />;
+    return (
+      <LoginScreen
+        onLoginSuccess={() => {
+          refetchProfs();
+        }}
+      />
+    );
   }
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setCurrentProfessor(null);
+    setActiveTab('chamada');
+    setSelectedTurmaId('');
+    setTelaoChamadaId(undefined);
   };
 
   const handleAbrirAula = async (payload: any) => {
-    await dbOps.criarChamada(payload);
+    const novaChamada = await dbOps.criarChamada(payload);
+    if (novaChamada?.id) {
+      setTelaoChamadaId(novaChamada.id);
+    }
     setActiveTab('telao');
   };
 
   return (
-    <div className="min-h-screen bg-[#050B1E] text-[#E6EDF7] font-sans antialiased flex flex-col">
+    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] font-sans antialiased flex flex-col">
       <Header
         currentProfessor={currentProfessor}
         turmas={turmas}
@@ -158,7 +246,7 @@ export default function App() {
         onSearchClick={() => setActiveTab('docentes')}
       />
 
-      <div className="flex-1 flex max-w-7xl mx-auto w-full">
+      <div className="flex-1 flex max-w-7xl mx-auto w-full pb-20 lg:pb-0">
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
@@ -176,7 +264,10 @@ export default function App() {
               chamadas={chamadas}
               currentProfessor={currentProfessor}
               onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
-              onNavigateToTelao={() => setActiveTab('telao')}
+              onNavigateToTelao={(cId) => {
+                setTelaoChamadaId(cId);
+                setActiveTab('telao');
+              }}
               soundEnabled={soundEnabled}
             />
           )}
@@ -219,6 +310,7 @@ export default function App() {
               onExit={() => setActiveTab('chamada')}
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled(!soundEnabled)}
+              onSelectChamadaId={(cId) => setTelaoChamadaId(cId)}
             />
           )}
 
@@ -229,6 +321,8 @@ export default function App() {
               turmas={turmas}
               turmaAlunos={turmaAlunos}
               atestados={atestados}
+              presencas={presencas}
+              chamadas={chamadas}
               currentProfessor={currentProfessor}
               selectedTurmaId={selectedTurmaId}
             />
@@ -243,6 +337,7 @@ export default function App() {
               atividades={atividades}
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled(!soundEnabled)}
+              currentProfessor={currentProfessor}
             />
           )}
         </main>

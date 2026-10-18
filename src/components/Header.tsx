@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Turma, Professor } from '../types/db';
-import { Shield, Clock, Volume2, VolumeX, LogOut, Settings, HelpCircle, Search, ChevronDown } from 'lucide-react';
+import { Clock, Volume2, VolumeX, LogOut, Settings, HelpCircle, Search, ChevronDown } from 'lucide-react';
 
 interface HeaderProps {
   currentProfessor: Professor | null;
@@ -55,29 +55,29 @@ export const Header: React.FC<HeaderProps> = ({
       : 'Sem conexão';
 
   return (
-    <header className="bg-[#0B1730] border-b border-white/10 text-[#E6EDF7] sticky top-0 z-40">
+    <header className="bg-[var(--color-bg-header)] border-b border-white/10 text-[#E6EDF7] sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 py-3 space-y-3">
         {/* Row 1 */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#00BFA6] to-[#10B981] flex items-center justify-center shadow-md">
-              <Shield className="w-5 h-5 text-[#050B1E]" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-primary-2)] flex items-center justify-center shadow-md">
+              <img src="/logo.png" alt="BMF4 Logo" className="w-5 h-5 object-contain" onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
             </div>
             <div className="flex items-center gap-2">
               <span className="font-extrabold tracking-tight text-base sm:text-lg">MEDICINA</span>
-              <span className="text-[#00BFA6] font-extrabold tracking-tight text-base sm:text-lg">• BMF4</span>
+              <span className="text-[var(--color-primary)] font-extrabold tracking-tight text-base sm:text-lg">• BMF4</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4">
             {/* Clock */}
-            <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0F1B33] border border-white/5 text-xs font-mono">
-              <Clock className="w-3.5 h-3.5 text-[#00BFA6]" />
-              <span>{time.toLocaleTimeString()}</span>
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-surface)] border border-white/5 text-xs font-mono">
+              <Clock className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+              <span>{time.toLocaleTimeString('pt-BR')}</span>
             </div>
 
             {/* Connection Status */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0F1B33] border border-white/5 text-xs">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-white/5 text-xs">
               <span className={`w-2 h-2 rounded-full ${statusColor}`} />
               <span className="hidden sm:inline text-[#8CA0BD] text-[11px]">{statusText}</span>
             </div>
@@ -85,8 +85,8 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Search */}
             <button
               onClick={onSearchClick}
-              className="p-2 rounded-xl bg-[#0F1B33] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
-              title="Busca Global"
+              className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
+              title="Busca Global / Alunos"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -94,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Settings */}
             <button
               onClick={onOpenSettings}
-              className="p-2 rounded-xl bg-[#0F1B33] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
+              className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
               title="Ajustes"
             >
               <Settings className="w-4 h-4" />
@@ -103,7 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Help */}
             <button
               onClick={onOpenHelp}
-              className="p-2 rounded-xl bg-[#0F1B33] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
+              className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
               title="Guia Rápido"
             >
               <HelpCircle className="w-4 h-4" />
@@ -113,8 +113,8 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Row 2 */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 bg-[#0F1B33] border border-white/5 rounded-2xl px-3 py-1.5">
-            <div className="w-7 h-7 rounded-lg bg-[#00BFA6] text-[#050B1E] font-bold text-xs flex items-center justify-center">
+          <div className="flex items-center gap-2 bg-[var(--color-surface)] border border-white/5 rounded-2xl px-3 py-1.5">
+            <div className="w-7 h-7 rounded-lg bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs flex items-center justify-center">
               {initials}
             </div>
             <div className="text-xs">
@@ -131,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({
               <select
                 value={selectedTurmaId}
                 onChange={(e) => onSelectTurma(e.target.value)}
-                className="appearance-none bg-[#0F1B33] border border-white/10 text-white text-xs font-medium rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:border-[#00BFA6] cursor-pointer"
+                className="appearance-none bg-[var(--color-surface)] border border-white/10 text-white text-xs font-medium rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:border-[var(--color-primary)] cursor-pointer"
               >
                 {turmas.length === 0 && <option value="">Nenhuma turma cadastrada</option>}
                 {turmas.map(t => (
@@ -148,8 +148,8 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onToggleSound}
               className={`p-2 rounded-xl border transition-colors ${
                 soundEnabled
-                  ? 'bg-[#00BFA6]/10 border-[#00BFA6]/30 text-[#00BFA6]'
-                  : 'bg-[#0F1B33] border-white/5 text-[#8CA0BD]'
+                  ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)]/30 text-[var(--color-primary)]'
+                  : 'bg-[var(--color-surface)] border-white/5 text-[#8CA0BD]'
               }`}
               title={soundEnabled ? 'Som ligado' : 'Som desligado'}
             >

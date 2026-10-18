@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Turma, Disciplina, Atividade, Aluno, Nota } from '../types/db';
 import { dbOps } from '../data/repository';
-import { FileText, Plus, Check, AlertCircle, Trash2 } from 'lucide-react';
+import { FileText, Plus, Trash2, Edit, Check, AlertCircle } from 'lucide-react';
 
 interface NotasPageProps {
   turmas: Turma[];
@@ -23,11 +23,13 @@ export const NotasPage: React.FC<NotasPageProps> = ({
 }) => {
   const [selectedDiscId, setSelectedDiscId] = useState(disciplinas[0]?.id || '');
   const [showNovaAtivModal, setShowNovaAtivModal] = useState(false);
+  const [editAtivId, setEditAtivId] = useState<string | null>(null);
   const [nomeAtiv, setNomeAtiv] = useState('');
   const [subtituloAtiv, setSubtituloAtiv] = useState('');
   const [pesoAtiv, setPesoAtiv] = useState(1);
   const [notaMax, setNotaMax] = useState(10);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const turmaAtividades = atividades.filter(
@@ -39,7 +41,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
     .filter(a => alunoIdsInTurma.has(a.id))
     .sort((a, b) => a.nome.localeCompare(b.nome));
 
-  const handleCriarAtividade = async (e: React.FormEvent) => {
+  const handleSalvarAtividade = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nomeAtiv || !selectedTurmaId || !selectedDiscId) {
       setError('Preencha os campos obrigatórios.');
@@ -47,49 +49,77 @@ export const NotasPage: React.FC<NotasPageProps> = ({
     }
     try {
       setError(null);
-      await dbOps.criarAtividade({
-        turma_id: selectedTurmaId,
-        disciplina_id: selectedDiscId,
-        nome: nomeAtiv,
-        subtitulo: subtituloAtiv,
-        peso: Number(pesoAtiv),
-        nota_maxima: Number(notaMax),
-        ordem: turmaAtividades.length + 1,
-      });
+      if (editAtivId) {
+        await dbOps.atualizarAtividade(editAtivId, {
+          nome: nomeAtiv,
+          subtitulo: subtituloAtiv,
+          peso: Number(pesoAtiv),
+          nota_maxima: Number(notaMax),
+        });
+      } else {
+        await dbOps.criarAtividade({
+          turma_id: selectedTurmaId,
+          disciplina_id: selectedDiscId,
+          nome: nomeAtiv,
+          subtitulo: subtituloAtiv,
+          peso: Number(pesoAtiv),
+          nota_maxima: Number(notaMax),
+          ordem: turmaAtividades.length + 1,
+        });
+      }
       setNomeAtiv('');
       setSubtituloAtiv('');
+      setEditAtivId(null);
       setShowNovaAtivModal(false);
     } catch (err: any) {
-      console.error('Erro ao criar atividade:', err);
-      setError(err.message || 'Erro ao criar atividade.');
+      console.error('Erro ao salvar atividade:', err);
+      setError(err.message || 'Erro ao salvar atividade.');
     }
   };
 
-  const handleNotaChange = async (alunoId: string, atividadeId: string, valorStr: string) => {
-    const valor = parseFloat(valorStr);
-    if (isNaN(valor) || valor < 0) return;
-    const key = `${alunoId}-${atividadeId}`;
+  const handleExcluirAtividade = async (id: string) => {
+    if (!window.confirm('Excluir esta atividade removerá permanentemente todas as notas associadas.')) return;
     try {
-      setSavingId(key);
+      await dbOps.excluirAtividade(id);
+    } catch (err: any) {
+      console.error('Erro ao excluir atividade:', err);
+    }
+  };
+
+  const handleNotaBlur = async (alunoId: string, ativ: Atividade, valorStr: string) => {
+    const key = `${alunoId}-${ativ.id}`;
+    if (valorStr === '') return;
+    const valor = parseFloat(valorStr);
+    if (isNaN(valor) || valor < 0 || valor > ativ.nota_maxima) {
+      setErrorKey(key);
+      setTimeout(() => setErrorKey(null), 2500);
+      return;
+    }
+
+    const notaRec = notas.find(n => n.atividade_id === ativ.id && n.aluno_id === alunoId);
+    if (notaRec && Number(notaRec.valor) === valor) return;
+
+    try {
+      setSavingKey(key);
       await dbOps.upsertNota({
-        atividade_id: atividadeId,
+        atividade_id: ativ.id,
         aluno_id: alunoId,
         valor,
       });
+      setTimeout(() => setSavingKey(null), 1000);
     } catch (err: any) {
       console.error('Erro ao salvar nota:', err);
-    } finally {
-      setTimeout(() => setSavingId(null), 800);
+      setErrorKey(key);
     }
   };
 
   return (
     <div className="space-y-6 pb-20">
       {/* Header bar */}
-      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <div className="w-10 h-10 rounded-xl bg-[#00BFA6]/10 text-[#00BFA6] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center">
               <FileText className="w-5 h-5" />
             </div>
             <div>
@@ -103,7 +133,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
           <select
             value={selectedDiscId}
             onChange={(e) => setSelectedDiscId(e.target.value)}
-            className="bg-[#0B1730] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#00BFA6]"
+            className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2.5 focus:outline-none focus:border-[var(--color-primary)]"
           >
             {disciplinas.map(d => (
               <option key={d.id} value={d.id}>{d.nome}</option>
@@ -111,8 +141,15 @@ export const NotasPage: React.FC<NotasPageProps> = ({
           </select>
 
           <button
-            onClick={() => setShowNovaAtivModal(true)}
-            className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
+            onClick={() => {
+              setEditAtivId(null);
+              setNomeAtiv('');
+              setSubtituloAtiv('');
+              setPesoAtiv(1);
+              setNotaMax(10);
+              setShowNovaAtivModal(true);
+            }}
+            className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             <span>+ Nova Atividade</span>
@@ -126,12 +163,12 @@ export const NotasPage: React.FC<NotasPageProps> = ({
         </div>
       )}
 
-      {/* Modal Nova Atividade */}
+      {/* Modal Nova / Editar Atividade */}
       {showNovaAtivModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
-            <h2 className="text-lg font-bold">Cadastrar Atividade Avaliativa</h2>
-            <form onSubmit={handleCriarAtividade} className="space-y-4">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
+            <h2 className="text-lg font-bold">{editAtivId ? 'Editar Atividade' : 'Cadastrar Atividade Avaliativa'}</h2>
+            <form onSubmit={handleSalvarAtividade} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome da Atividade *</label>
                 <input
@@ -139,7 +176,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                   value={nomeAtiv}
                   onChange={(e) => setNomeAtiv(e.target.value)}
                   placeholder="Ex: Anato/Histo 1"
-                  className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                   required
                 />
               </div>
@@ -150,7 +187,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                   value={subtituloAtiv}
                   onChange={(e) => setSubtituloAtiv(e.target.value)}
                   placeholder="Ex: Atividade Prática 1"
-                  className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -161,7 +198,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                     step="0.1"
                     value={pesoAtiv}
                     onChange={(e) => setPesoAtiv(Number(e.target.value))}
-                    className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                   />
                 </div>
                 <div>
@@ -170,7 +207,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                     type="number"
                     value={notaMax}
                     onChange={(e) => setNotaMax(Number(e.target.value))}
-                    className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                   />
                 </div>
               </div>
@@ -184,7 +221,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#00BFA6] text-[#050B1E] text-xs font-bold"
+                  className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
                 >
                   Salvar Atividade
                 </button>
@@ -195,7 +232,39 @@ export const NotasPage: React.FC<NotasPageProps> = ({
       )}
 
       {/* Grades Grid Table */}
-      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto space-y-4">
+        {/* Atividades list header with edit/delete */}
+        <div className="flex items-center gap-3 overflow-x-auto pb-2 border-b border-white/10">
+          <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider shrink-0">Atividades:</div>
+          {turmaAtividades.map(ativ => (
+            <div key={ativ.id} className="bg-[var(--color-bg-header)] px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2 shrink-0 text-xs">
+              <div>
+                <span className="font-bold text-white">{ativ.nome}</span>
+                <span className="text-[#8CA0BD] ml-1">(Max: {ativ.nota_maxima})</span>
+              </div>
+              <button
+                onClick={() => {
+                  setEditAtivId(ativ.id);
+                  setNomeAtiv(ativ.nome);
+                  setSubtituloAtiv(ativ.subtitulo || '');
+                  setPesoAtiv(ativ.peso);
+                  setNotaMax(ativ.nota_maxima);
+                  setShowNovaAtivModal(true);
+                }}
+                className="text-[#8CA0BD] hover:text-white"
+              >
+                <Edit className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => handleExcluirAtividade(ativ.id)}
+                className="text-red-400 hover:text-red-300"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
@@ -204,7 +273,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
               {turmaAtividades.map(ativ => (
                 <th key={ativ.id} className="py-3 px-4 text-center min-w-[120px]">
                   <div>{ativ.nome}</div>
-                  <div className="text-[10px] text-[#8CA0BD] font-normal">{ativ.subtitulo} (Max: {ativ.nota_maxima})</div>
+                  <div className="text-[10px] text-[#8CA0BD] font-normal">{ativ.subtitulo}</div>
                 </th>
               ))}
               <th className="py-3 px-4 text-center">Média Ponderada</th>
@@ -222,7 +291,9 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                   {turmaAtividades.map(ativ => {
                     const notaRec = notas.find(n => n.atividade_id === ativ.id && n.aluno_id === aluno.id);
                     const val = notaRec ? notaRec.valor : '';
-                    const isSaving = savingId === `${aluno.id}-${ativ.id}`;
+                    const key = `${aluno.id}-${ativ.id}`;
+                    const isSaving = savingKey === key;
+                    const isError = errorKey === key;
 
                     if (notaRec) {
                       somaPonderada += Number(notaRec.valor) * ativ.peso;
@@ -232,21 +303,27 @@ export const NotasPage: React.FC<NotasPageProps> = ({
                     return (
                       <td key={ativ.id} className="py-3 px-4 text-center relative">
                         <input
+                          key={`${key}-${notaRec?.updated_at || 'new'}`}
                           type="number"
                           step="0.1"
                           min="0"
                           max={ativ.nota_maxima}
                           defaultValue={val}
-                          onBlur={(e) => handleNotaChange(aluno.id, ativ.id, e.target.value)}
-                          className="w-20 bg-[#0B1730] border border-white/10 rounded-xl px-2 py-1.5 text-center text-sm text-white focus:outline-none focus:border-[#00BFA6]"
+                          onBlur={(e) => handleNotaBlur(aluno.id, ativ, e.target.value)}
+                          className={`w-20 bg-[var(--color-bg-header)] border rounded-xl px-2 py-1.5 text-center text-sm text-white focus:outline-none ${
+                            isError ? 'border-red-500 text-red-300' : 'border-white/10 focus:border-[var(--color-primary)]'
+                          }`}
                         />
                         {isSaving && (
-                          <span className="absolute right-2 top-4 text-[10px] text-[#00BFA6]">Salvo</span>
+                          <span className="absolute right-2 top-4 text-[10px] text-[var(--color-primary)]">Salvo</span>
+                        )}
+                        {isError && (
+                          <span className="absolute right-2 top-4 text-[10px] text-red-400">Inválido</span>
                         )}
                       </td>
                     );
                   })}
-                  <td className="py-3 px-4 text-center font-bold text-[#00BFA6]">
+                  <td className="py-3 px-4 text-center font-bold text-[var(--color-primary)]">
                     {somaPesos > 0 ? (somaPonderada / somaPesos).toFixed(1) : '-'}
                   </td>
                 </tr>

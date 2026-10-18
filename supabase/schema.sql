@@ -1,4 +1,4 @@
--- BMF4 Medicina Uninove Schema
+-- BMF4 Medicina Uninove Schema (Updated)
 
 create extension if not exists "pgcrypto";
 
@@ -75,12 +75,12 @@ create table if not exists public.atividades (
   updated_at timestamptz default now()
 );
 
--- 8. Chamadas
+-- 8. Chamadas (on delete set null for professor_id)
 create table if not exists public.chamadas (
   id uuid primary key default gen_random_uuid(),
   turma_id uuid references public.turmas(id) on delete cascade,
   disciplina_id uuid references public.disciplinas(id) on delete cascade,
-  professor_id uuid references public.professores(id) on delete cascade,
+  professor_id uuid references public.professores(id) on delete set null,
   categoria text not null check (categoria in ('teorica','pratica')),
   subtipo text check (subtipo in ('regular','atividade_pratica')),
   atividade_id uuid references public.atividades(id) on delete set null,
@@ -104,11 +104,14 @@ create table if not exists public.presencas (
   periodo text not null check (periodo in ('1a','2a')),
   status text not null check (status in ('presente','falta','justificada')),
   origem text not null check (origem in ('qr_dinamico','leitura_professor','manual')),
+  device_id text,
   registrado_por uuid,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
   unique (chamada_id, aluno_id, periodo)
 );
+
+create unique index if not exists presencas_device_idx on public.presencas(chamada_id, periodo, device_id) where device_id is not null;
 
 -- 10. Notas
 create table if not exists public.notas (
@@ -136,7 +139,7 @@ create table if not exists public.atestados (
   updated_at timestamptz default now()
 );
 
--- Trigger for updated_at
+-- Trigger for updated_at (excluding turma_alunos)
 create or replace function public.handle_updated_at()
 returns trigger as $$
 begin
@@ -149,7 +152,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['professores','disciplinas','turmas','alunos','turma_alunos','vinculos','atividades','chamadas','presencas','notas','atestados']
+  foreach t in array array['professores','disciplinas','turmas','alunos','vinculos','atividades','chamadas','presencas','notas','atestados']
   loop
     execute format('
       drop trigger if exists set_updated_at on public.%I;
@@ -175,6 +178,14 @@ alter table public.presencas enable row level security;
 alter table public.notas enable row level security;
 alter table public.atestados enable row level security;
 
+-- Helper function: sistema_inicializado()
+create or replace function public.sistema_inicializado()
+returns boolean as $$
+begin
+  return exists (select 1 from public.professores);
+end;
+$$ language plpgsql security definer set search_path = public, extensions;
+
 -- Helper function: eh_professor_ativo()
 create or replace function public.eh_professor_ativo()
 returns boolean as $$
@@ -197,37 +208,61 @@ begin
 end;
 $$ language plpgsql security definer set search_path = public, extensions;
 
--- RLS Policies
-create policy "Professores leitura" on public.professores for select using (true);
+-- RLS Policies (reexecutáveis com drop policy if exists)
+drop policy if exists "Professores leitura" on public.professores;
+create policy "Professores leitura" on public.professores for select to authenticated using (public.eh_professor_ativo());
+
+drop policy if exists "Professores escrita admin" on public.professores;
 create policy "Professores escrita admin" on public.professores for all using (public.eh_admin()) with check (public.eh_admin());
 
+drop policy if exists "Disciplinas auth" on public.disciplinas;
 create policy "Disciplinas auth" on public.disciplinas for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Turmas auth" on public.turmas;
 create policy "Turmas auth" on public.turmas for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Alunos auth" on public.alunos;
 create policy "Alunos auth" on public.alunos for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Turma Alunos auth" on public.turma_alunos;
 create policy "Turma Alunos auth" on public.turma_alunos for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Vinculos auth" on public.vinculos;
 create policy "Vinculos auth" on public.vinculos for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Atividades auth" on public.atividades;
 create policy "Atividades auth" on public.atividades for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Chamadas auth" on public.chamadas;
 create policy "Chamadas auth" on public.chamadas for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Presencas auth" on public.presencas;
 create policy "Presencas auth" on public.presencas for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Notas auth" on public.notas;
 create policy "Notas auth" on public.notas for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
+
+drop policy if exists "Atestados auth" on public.atestados;
 create policy "Atestados auth" on public.atestados for all using (public.eh_professor_ativo()) with check (public.eh_professor_ativo());
 
--- Realtime Publication
-drop publication if exists supabase_realtime;
-create publication supabase_realtime for table
-  public.professores,
-  public.disciplinas,
-  public.turmas,
-  public.alunos,
-  public.turma_alunos,
-  public.vinculos,
-  public.atividades,
-  public.chamadas,
-  public.presencas,
-  public.notas,
-  public.atestados;
+-- Realtime Publication (reexecutável)
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array['professores','disciplinas','turmas','alunos','turma_alunos','vinculos','atividades','chamadas','presencas','notas','atestados']
+  loop
+    if not exists (
+      select 1 from pg_publication_tables 
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = tbl
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    end if;
+  end loop;
+end;
+$$;
 
--- Replica identity full for all tables
+-- Replica identity full
 alter table public.professores replica identity full;
 alter table public.disciplinas replica identity full;
 alter table public.turmas replica identity full;
@@ -257,6 +292,56 @@ begin
 end;
 $$ language plpgsql security definer set search_path = public, extensions;
 
+-- RPC: encerrar_chamada()
+create or replace function public.encerrar_chamada(p_chamada_id uuid)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_chamada public.chamadas%rowtype;
+begin
+  if not public.eh_professor_ativo() then
+    raise exception 'Sem permissão para encerrar chamadas';
+  end if;
+
+  select * into v_chamada from public.chamadas where id = p_chamada_id for update;
+  if not found then
+    raise exception 'Chamada não encontrada';
+  end if;
+
+  if v_chamada.status = 'encerrada' then
+    return json_build_object('ok', true, 'mensagem', 'A chamada já estava encerrada.');
+  end if;
+
+  insert into public.presencas (chamada_id, aluno_id, periodo, status, origem, registrado_por)
+  select
+    v_chamada.id,
+    ta.aluno_id,
+    p.periodo,
+    case when exists (
+      select 1 from public.atestados at
+      where at.aluno_id = ta.aluno_id
+        and at.status = 'aprovado'
+        and (at.data_inicio is null or at.data_inicio <= v_chamada.data_aula)
+        and (at.data_fim is null or at.data_fim >= v_chamada.data_aula)
+    ) then 'justificada' else 'falta' end,
+    'manual',
+    auth.uid()
+  from public.turma_alunos ta
+  cross join (values ('1a'), ('2a')) as p(periodo)
+  where ta.turma_id = v_chamada.turma_id
+  on conflict (chamada_id, aluno_id, periodo) do nothing;
+
+  update public.chamadas
+     set status = 'encerrada', encerrada_em = now()
+   where id = v_chamada.id;
+
+  return json_build_object('ok', true, 'mensagem', 'Chamada encerrada.');
+end;
+$$;
+
 -- RPC: telao_estado()
 create or replace function public.telao_estado(
   p_chamada_id uuid,
@@ -277,7 +362,6 @@ declare
   v_secret_payload text;
   v_current_epoch bigint;
 begin
-  -- Validate telao_key
   select * into v_chamada from public.chamadas where id = p_chamada_id;
   if not found or v_chamada.telao_key <> p_key then
     raise exception 'Chave do telão inválida ou chamada não encontrada';
@@ -291,11 +375,20 @@ begin
 
   select count(*) into v_total_alunos from public.turma_alunos where turma_id = v_chamada.turma_id;
 
-  select count(distinct aluno_id) into v_total_presentes
-  from public.presencas
-  where chamada_id = p_chamada_id
-    and periodo = p_periodo
-    and status in ('presente','justificada');
+  if p_periodo = 'integral' then
+    select count(distinct p1.aluno_id) into v_total_presentes
+    from public.presencas p1
+    join public.presencas p2 on p1.chamada_id = p2.chamada_id and p1.aluno_id = p2.aluno_id
+    where p1.chamada_id = p_chamada_id
+      and p1.periodo = '1a' and p1.status in ('presente','justificada')
+      and p2.periodo = '2a' and p2.status in ('presente','justificada');
+  else
+    select count(distinct aluno_id) into v_total_presentes
+    from public.presencas
+    where chamada_id = p_chamada_id
+      and periodo = p_periodo
+      and status in ('presente','justificada');
+  end if;
 
   v_current_epoch := extract(epoch from now())::bigint;
   v_janela := floor(v_current_epoch / v_chamada.qr_intervalo_seg)::bigint;
@@ -317,7 +410,8 @@ begin
     'qr_intervalo_seg', v_chamada.qr_intervalo_seg,
     'segundos_restantes', v_segundos_restantes,
     'token', v_token,
-    'periodo', p_periodo
+    'periodo', p_periodo,
+    'status_chamada', v_chamada.status
   );
 end;
 $$ language plpgsql security definer set search_path = public, extensions;
@@ -325,7 +419,8 @@ $$ language plpgsql security definer set search_path = public, extensions;
 -- RPC: registrar_presenca_qr()
 create or replace function public.registrar_presenca_qr(
   p_token text,
-  p_ra text
+  p_ra text,
+  p_device_id text default null
 )
 returns json as $$
 declare
@@ -344,16 +439,22 @@ declare
   v_valid boolean := false;
   v_periodos text[];
   v_p text;
+  v_primeiro_nome text;
+  v_existing_status text;
 begin
   v_parts := string_to_array(p_token, '.');
   if array_length(v_parts, 1) <> 4 then
     return json_build_object('ok', false, 'mensagem', 'QR Code inválido ou malformado.');
   end if;
 
-  v_chamada_id := v_parts[1]::uuid;
-  v_periodo := v_parts[2];
-  v_janela := v_parts[3]::bigint;
-  v_hash := v_parts[4];
+  begin
+    v_chamada_id := v_parts[1]::uuid;
+    v_periodo := v_parts[2];
+    v_janela := v_parts[3]::bigint;
+    v_hash := v_parts[4];
+  exception when others then
+    return json_build_object('ok', false, 'mensagem', 'QR Code inválido ou malformado.');
+  end;
 
   select * into v_chamada from public.chamadas where id = v_chamada_id;
   if not found then
@@ -364,7 +465,6 @@ begin
     return json_build_object('ok', false, 'mensagem', 'Chamada encerrada pelo professor.');
   end if;
 
-  -- Validate HMAC for current or previous window
   v_current_epoch := extract(epoch from now())::bigint;
   v_janela_atual := floor(v_current_epoch / v_chamada.qr_intervalo_seg)::bigint;
   v_janela_anterior := v_janela_atual - 1;
@@ -380,13 +480,11 @@ begin
     return json_build_object('ok', false, 'mensagem', 'QR Code expirado. Aguarde a próxima rotação.');
   end if;
 
-  -- Find student by RA
   select * into v_aluno from public.alunos where ra = p_ra;
   if not found then
     return json_build_object('ok', false, 'mensagem', 'RA não encontrado no sistema.');
   end if;
 
-  -- Check if student belongs to the class
   select exists (
     select 1 from public.turma_alunos
     where turma_id = v_chamada.turma_id and aluno_id = v_aluno.id
@@ -396,7 +494,6 @@ begin
     return json_build_object('ok', false, 'mensagem', 'Aluno não pertence à turma desta chamada.');
   end if;
 
-  -- Determine periods to register (if p_periodo is 'integral', record both '1a' and '2a', otherwise record specific)
   if v_periodo = 'integral' then
     v_periodos := array['1a', '2a'];
   else
@@ -405,16 +502,25 @@ begin
 
   foreach v_p in array v_periodos
   loop
-    insert into public.presencas (chamada_id, aluno_id, periodo, status, origem)
-    values (v_chamada_id, v_aluno.id, v_p, 'presente', 'qr_dinamico')
+    select status into v_existing_status from public.presencas
+    where chamada_id = v_chamada_id and aluno_id = v_aluno.id and periodo = v_p;
+
+    if found and v_existing_status = 'presente' then
+      continue;
+    end if;
+
+    insert into public.presencas (chamada_id, aluno_id, periodo, status, origem, device_id)
+    values (v_chamada_id, v_aluno.id, v_p, 'presente', 'qr_dinamico', p_device_id)
     on conflict (chamada_id, aluno_id, periodo)
-    do update set status = 'presente', origem = 'qr_dinamico', updated_at = now();
+    do update set status = 'presente', origem = 'qr_dinamico', device_id = coalesce(excluded.device_id, public.presencas.device_id), updated_at = now();
   end loop;
+
+  v_primeiro_nome := split_part(v_aluno.nome, ' ', 1);
 
   return json_build_object(
     'ok', true,
     'mensagem', 'Presença registrada com sucesso!',
-    'nome_aluno', v_aluno.nome
+    'nome_aluno', v_primeiro_nome
   );
 end;
 $$ language plpgsql security definer set search_path = public, extensions;
