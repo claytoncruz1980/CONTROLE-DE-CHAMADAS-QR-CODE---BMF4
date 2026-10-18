@@ -175,14 +175,39 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     }
     try {
       setError(null);
-      const aluno = await dbOps.criarAluno({ ra: novoRa.trim(), nome: novoNome.trim(), email: novoEmail.trim(), curso: novoCurso });
+      
+      // Step 1: Insert Aluno
+      const { data: aluno, error: alunoError } = await supabase
+        .from('alunos')
+        .insert({
+          ra: novoRa.trim(),
+          nome: novoNome.trim(),
+          email: novoEmail.trim(),
+        })
+        .select()
+        .single();
+      
+      if (alunoError) throw alunoError;
+      
+      // Step 2: Vincular to Turma
       if (selectedTurmaId && aluno?.id) {
-        await dbOps.vincularAlunoTurma(selectedTurmaId, aluno.id);
+        const { error: vincularError } = await supabase
+          .from('turma_alunos')
+          .insert({
+            turma_id: selectedTurmaId,
+            aluno_id: aluno.id
+          });
+          
+        if (vincularError) throw vincularError;
       }
+
       setNovoRa('');
       setNovoNome('');
       setNovoEmail('');
       setShowNovoAlunoModal(false);
+      setSuccess('Aluno cadastrado com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
+      
     } catch (err: any) {
       console.error('Erro ao criar aluno:', err);
       setError(err.message || 'Erro ao cadastrar aluno.');
