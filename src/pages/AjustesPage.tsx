@@ -85,9 +85,10 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
     try {
       setError(null);
       await dbOps.excluirTurma(turmaId);
-      // O hook de realtime deve atualizar a lista automaticamente
+      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao excluir turma:', err);
+      alert('Erro ao excluir turma: ' + (err.message || err));
       setError(err.message || 'Erro ao excluir turma.');
     }
   };

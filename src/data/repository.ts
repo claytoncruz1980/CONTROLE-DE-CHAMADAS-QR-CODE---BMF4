@@ -143,6 +143,11 @@ export const dbOps = {
     return data;
   },
   async excluirTurma(id: string) {
+    await supabase.from('turma_alunos').delete().eq('turma_id', id);
+    await supabase.from('vinculos').delete().eq('turma_id', id);
+    await supabase.from('atividades').delete().eq('turma_id', id);
+    await supabase.from('chamadas').delete().eq('turma_id', id);
+
     const { error } = await supabase.from('turmas').delete().eq('id', id);
     if (error) throw error;
   },

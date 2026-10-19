@@ -296,19 +296,16 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   };
 
   const handleExcluirTurma = async (turmaId: string) => {
-    if (!window.confirm('Deseja realmente excluir esta turma e todos os alunos associados?')) return;
+    if (!window.confirm('Deseja realmente excluir esta turma e todos os seus dados associados?')) return;
     try {
       setError(null);
-      
-      // 1. Excluir a turma (o relacionamento em turma_alunos será removido automaticamente pelo CASCADE DELETE)
-      const { error } = await supabase.from('turmas').delete().eq('id', turmaId);
-      if (error) throw error;
-      
-      setSuccess('Turma e alunos desvinculados com sucesso!');
+      await dbOps.excluirTurma(turmaId);
+      setSuccess('Turma excluída com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      // O hook de realtime (useTurmas) deve atualizar a lista automaticamente
+      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao excluir turma:', err);
+      alert('Erro ao excluir turma: ' + (err.message || err));
       setError(err.message || 'Erro ao excluir turma.');
     }
   };
@@ -518,17 +515,36 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       if (turmaError) throw turmaError;
       if (!turmaData) throw new Error('Falha ao criar turma.');
 
-      const alunosParaInserir = turmaImportRows.map(aluno => ({
-        ra: aluno.ra,
-        nome: aluno.nome,
-        turma_id: turmaData.id
-      }));
+      for (const row of turmaImportRows) {
+        let { data: alunoData } = await supabase
+          .from('alunos')
+          .select('id')
+          .eq('ra', row.ra)
+          .maybeSingle();
 
-      const { error: alunosError } = await supabase
-        .from('alunos')
-        .upsert(alunosParaInserir, { onConflict: 'ra' });
+        let alunoId = alunoData?.id;
 
-      if (alunosError) throw alunosError;
+        if (!alunoId) {
+          const { data: newAluno, error: insError } = await supabase
+            .from('alunos')
+            .insert({ ra: row.ra, nome: row.nome, curso: 'Medicina' })
+            .select('id')
+            .single();
+          if (insError) {
+            console.error('Erro ao inserir aluno:', insError);
+          } else if (newAluno) {
+            alunoId = newAluno.id;
+          }
+        } else {
+          await supabase.from('alunos').update({ nome: row.nome }).eq('id', alunoId);
+        }
+
+        if (alunoId) {
+          await supabase
+            .from('turma_alunos')
+            .upsert({ turma_id: turmaData.id, aluno_id: alunoId }, { onConflict: 'turma_id,aluno_id', ignoreDuplicates: true });
+        }
+      }
 
       alert('Turma e alunos importados com sucesso!');
       setShowNovaTurmaModal(false);
@@ -539,7 +555,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       window.location.reload();
     } catch (err: any) {
       console.error('Erro na importação:', err);
-      alert('Erro ao salvar turma/alunos: ' + err.message);
+      alert('Erro ao salvar turma/alunos: ' + (err.message || err));
     }
   };
 
