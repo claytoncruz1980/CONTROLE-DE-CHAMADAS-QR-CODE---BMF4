@@ -296,14 +296,17 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   };
 
   const handleExcluirTurma = async (turmaId: string) => {
-    if (!window.confirm('Excluir esta turma removerá todos os seus vínculos e dados associados.')) return;
+    if (!window.confirm('Deseja realmente excluir esta turma e todos os alunos associados?')) return;
     try {
       setError(null);
+      
+      // 1. Excluir a turma (o relacionamento em turma_alunos será removido automaticamente pelo CASCADE DELETE)
       const { error } = await supabase.from('turmas').delete().eq('id', turmaId);
       if (error) throw error;
-      setSuccess('Turma excluída com sucesso!');
+      
+      setSuccess('Turma e alunos desvinculados com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      window.location.reload();
+      // O hook de realtime (useTurmas) deve atualizar a lista automaticamente
     } catch (err: any) {
       console.error('Erro ao excluir turma:', err);
       setError(err.message || 'Erro ao excluir turma.');

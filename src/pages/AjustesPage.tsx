@@ -15,6 +15,7 @@ interface AjustesPageProps {
 }
 
 export const AjustesPage: React.FC<AjustesPageProps> = ({
+  turmas,
   selectedTurmaId,
   disciplinas,
   atividades,
@@ -79,6 +80,18 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
     }
   };
 
+  const handleExcluirTurma = async (turmaId: string) => {
+    if (!window.confirm('Excluir esta turma removerá permanentemente todos os seus dados e vínculos associados.')) return;
+    try {
+      setError(null);
+      await dbOps.excluirTurma(turmaId);
+      // O hook de realtime deve atualizar a lista automaticamente
+    } catch (err: any) {
+      console.error('Erro ao excluir turma:', err);
+      setError(err.message || 'Erro ao excluir turma.');
+    }
+  };
+
   return (
     <div className="space-y-6 pb-20">
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-2">
@@ -103,6 +116,26 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
         <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 p-4 rounded-2xl text-sm flex items-center gap-2">
           <CheckCircle className="w-5 h-5" />
           <span>Atividades Anato/Histo 1 a 5 geradas com sucesso!</span>
+        </div>
+      )}
+
+      {/* Gerenciamento de Turmas */}
+      {isAdmin && (
+        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+          <h2 className="text-lg font-bold">Gerenciamento de Turmas</h2>
+          <div className="space-y-2">
+            {turmas.map(t => (
+              <div key={t.id} className="flex items-center justify-between bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
+                <span className="text-sm font-medium text-white">{t.nome}</span>
+                <button
+                  onClick={() => handleExcluirTurma(t.id)}
+                  className="px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25 text-xs font-medium"
+                >
+                  Excluir
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
