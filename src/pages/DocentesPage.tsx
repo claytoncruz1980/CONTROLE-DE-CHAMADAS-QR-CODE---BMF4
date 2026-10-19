@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Professor, Aluno, Turma, Atestado, Presenca } from '../types/db';
 import { dbOps } from '../data/repository';
 import { supabase } from '../lib/supabase';
-import { Users, UserPlus, FileUp, Trash2, CheckCircle, XCircle, AlertTriangle, Shield, Mail, Key, Edit, Printer, FileText, Check, X } from 'lucide-react';
+import { Users, UserPlus, FileUp, Trash2, CheckCircle, XCircle, AlertTriangle, Shield, Mail, Key, Edit, Printer, FileText, Check, X, Plus } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
 import QRCode from 'qrcode';
@@ -10,7 +10,6 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { GlobalWorkerOptions } from 'pdfjs-dist';
 
 GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
-
 
 interface DocentesPageProps {
   professores: Professor[];
@@ -55,6 +54,13 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   const [novoNome, setNovoNome] = useState('');
   const [novoEmail, setNovoEmail] = useState('');
   const [novoCurso, setNovoCurso] = useState('Medicina');
+  const [novoObs, setNovoObs] = useState('');
+
+  // Turma Modal & Edit
+  const [showNovaTurmaModal, setShowNovaTurmaModal] = useState(false);
+  const [novaTurmaNome, setNovaTurmaNome] = useState('');
+  const [turmaSemestre, setTurmaSemestre] = useState('2026.1');
+  const [turmaIdEdit, setTurmaIdEdit] = useState<string | null>(null);
 
   // Import Modal Preview
   const [showImportModal, setShowImportModal] = useState(false);
@@ -62,10 +68,15 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   const [importSummary, setImportSummary] = useState<any>(null);
 
   // Turma Import
-  const [showNovaTurmaModal, setShowNovaTurmaModal] = useState(false);
-  const [novaTurmaNome, setNovaTurmaNome] = useState('');
   const [turmaImportRows, setTurmaImportRows] = useState<{ ra: string; nome: string }[]>([]);
   const [showTurmaImportPreviewModal, setShowTurmaImportPreviewModal] = useState(false);
+
+  // Atestado Modal
+  const [showAtestadoModal, setShowAtestadoModal] = useState(false);
+  const [atestadoAlunoId, setAtestadoAlunoId] = useState('');
+  const [atestadoInicio, setAtestadoInicio] = useState('');
+  const [atestadoFim, setAtestadoFim] = useState('');
+  const [atestadoMotivo, setAtestadoMotivo] = useState('');
 
   const isAdmin = currentProfessor?.papel === 'admin';
 
@@ -99,7 +110,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     return matchesQuery;
   });
 
-  // Professor CRUD actions via Serverless APIs
+  // Professor CRUD actions
   const handleSalvarProfessor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profNome || !profEmail || (!profIdEdit && (!profPin || !/^\d{6}$/.test(profPin)))) {
@@ -111,7 +122,6 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setError(null);
       
       if (profIdEdit) {
-        // Atualização de dados direta (Nome, Email, Papel)
         const updateData: any = { 
           nome: profNome, 
           email: profEmail.trim().toLowerCase(),
@@ -124,17 +134,10 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           .eq('id', profIdEdit);
 
         if (updateError) {
-          if (updateError.code === '23505') {
-            throw new Error('Este e-mail já está sendo utilizado por outro professor.');
-          }
+          if (updateError.code === '23505') throw new Error('Este e-mail já está sendo utilizado por outro professor.');
           throw updateError;
         }
-
-        if (profPin && /^\d{6}$/.test(profPin)) {
-           console.warn('Atualização de PIN/Senha ignorada: requer privilégios de Administrador de Auth no servidor.');
-        }
       } else {
-        // Inserção direta
         const { error: insertError } = await supabase
           .from('professores')
           .insert({
@@ -144,9 +147,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
             ativo: true
           });
         if (insertError) {
-          if (insertError.code === '23505') {
-            throw new Error('Já existe um professor cadastrado com este e-mail.');
-          }
+          if (insertError.code === '23505') throw new Error('Já existe um professor cadastrado com este e-mail.');
           throw insertError;
         }
       }
@@ -158,9 +159,10 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setProfIdEdit(null);
       setSuccess('Professor salvo com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
+      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao salvar professor:', err);
-      setError(err.message || 'Erro ao salvar professor. Verifique se o professor possui conta no sistema.');
+      setError(err.message || 'Erro ao salvar professor.');
     }
   };
 
@@ -168,16 +170,11 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     if (!window.confirm('Deseja realmente excluir este professor?')) return;
     try {
       setError(null);
-      
-      const { error } = await supabase
-        .from('professores')
-        .delete()
-        .eq('id', id);
-
+      const { error } = await supabase.from('professores').delete().eq('id', id);
       if (error) throw error;
-
       setSuccess('Professor excluído com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
+      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao excluir professor:', err);
       setError(err.message || 'Erro ao excluir professor.');
@@ -194,41 +191,36 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     try {
       setError(null);
       
-      // Step 1: Insert Aluno
       const { data: aluno, error: alunoError } = await supabase
         .from('alunos')
         .insert({
           ra: novoRa.trim(),
           nome: novoNome.trim(),
           email: novoEmail.trim(),
+          curso: novoCurso,
         })
         .select()
         .single();
       
       if (alunoError) throw alunoError;
       
-      // Step 2: Vincular to Turma
       if (selectedTurmaId && aluno?.id) {
-        const { error: vincularError } = await supabase
+        await supabase
           .from('turma_alunos')
           .insert({
             turma_id: selectedTurmaId,
             aluno_id: aluno.id
           });
-          
-        if (vincularError) throw vincularError;
       }
 
       setNovoRa('');
       setNovoNome('');
       setNovoEmail('');
+      setNovoObs('');
       setShowNovoAlunoModal(false);
       setSuccess('Aluno cadastrado com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      
-      // Recarregar a lista
       await fetchAlunos();
-      
     } catch (err: any) {
       console.error('Erro ao criar aluno:', err);
       setError(err.message || 'Erro ao cadastrar aluno.');
@@ -241,6 +233,8 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setError(null);
       await dbOps.excluirAluno(alunoId);
       await fetchAlunos();
+      setSuccess('Aluno excluído com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
       console.error('Erro ao excluir aluno:', err);
       setError(err.message || 'Erro ao excluir aluno.');
@@ -259,13 +253,96 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setError(null);
       await dbOps.limparTurmaAlunos(selectedTurmaId);
       await fetchAlunos();
+      setSuccess('Turma limpa com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
       console.error('Erro ao limpar turma:', err);
       setError(err.message || 'Erro ao limpar turma.');
     }
   };
 
-  // Advanced File Import (Excel, CSV, Word, Text)
+  // Turma CRUD actions
+  const handleSalvarTurma = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!novaTurmaNome) {
+      setError('Nome da turma é obrigatório.');
+      return;
+    }
+    try {
+      setError(null);
+      if (turmaIdEdit) {
+        const { error } = await supabase
+          .from('turmas')
+          .update({ nome: novaTurmaNome, semestre: turmaSemestre })
+          .eq('id', turmaIdEdit);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('turmas')
+          .insert({ nome: novaTurmaNome, semestre: turmaSemestre, ativa: true });
+        if (error) throw error;
+      }
+
+      setShowNovaTurmaModal(false);
+      setNovaTurmaNome('');
+      setTurmaIdEdit(null);
+      setSuccess('Turma salva com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
+      window.location.reload();
+    } catch (err: any) {
+      console.error('Erro ao salvar turma:', err);
+      setError(err.message || 'Erro ao salvar turma.');
+    }
+  };
+
+  const handleExcluirTurma = async (turmaId: string) => {
+    if (!window.confirm('Excluir esta turma removerá todos os seus vínculos e dados associados.')) return;
+    try {
+      setError(null);
+      const { error } = await supabase.from('turmas').delete().eq('id', turmaId);
+      if (error) throw error;
+      setSuccess('Turma excluída com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
+      window.location.reload();
+    } catch (err: any) {
+      console.error('Erro ao excluir turma:', err);
+      setError(err.message || 'Erro ao excluir turma.');
+    }
+  };
+
+  // Atestado Action
+  const handleSalvarAtestado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!atestadoAlunoId || !atestadoInicio || !atestadoFim) {
+      setError('Preencha todos os campos obrigatórios do atestado.');
+      return;
+    }
+    try {
+      setError(null);
+      const { error } = await supabase.from('atestados').insert({
+        aluno_id: atestadoAlunoId,
+        data_inicio: atestadoInicio,
+        data_fim: atestadoFim,
+        motivo: atestadoMotivo,
+        status: 'pendente'
+      });
+      if (error) throw error;
+
+      setShowAtestadoModal(false);
+      setAtestadoAlunoId('');
+      setAtestadoInicio('');
+      setAtestadoFim('');
+      setAtestadoMotivo('');
+      setSuccess('Atestado cadastrado com sucesso!');
+      setTimeout(() => setSuccess(null), 3000);
+      window.location.reload();
+    } catch (err: any) {
+      console.error('Erro ao salvar atestado:', err);
+      setError(err.message || 'Erro ao cadastrar atestado.');
+    }
+  };
+
+  // Advanced File Import for Alunos
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedTurmaId) return;
@@ -340,12 +417,9 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     setShowImportModal(false);
     setSuccess(`Importação concluída: ${novos} novos, ${jaExistiam} já existiam, ${comErro} com erro.`);
     setTimeout(() => setSuccess(null), 5000);
-    
-    // Recarregar a lista
     await fetchAlunos();
   };
 
-  // Batch QR printing for students
   const handlePrintQrBatch = async () => {
     const win = window.open('', '_blank');
     if (!win) return;
@@ -432,41 +506,34 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
         return;
       }
 
-      // 1. Criar Turma
       const { data: turmaData, error: turmaError } = await supabase
         .from('turmas')
-        .insert([{ nome: novaTurmaNome }])
+        .insert([{ nome: novaTurmaNome, semestre: turmaSemestre }])
         .select('id')
         .single();
       
       if (turmaError) throw turmaError;
       if (!turmaData) throw new Error('Falha ao criar turma.');
 
-      // 2. Mapear Alunos
       const alunosParaInserir = turmaImportRows.map(aluno => ({
         ra: aluno.ra,
         nome: aluno.nome,
         turma_id: turmaData.id
       }));
 
-      // 3. Upsert Alunos em lote
       const { error: alunosError } = await supabase
         .from('alunos')
         .upsert(alunosParaInserir, { onConflict: 'ra' });
 
       if (alunosError) throw alunosError;
 
-      // Sucesso
       alert('Turma e alunos importados com sucesso!');
       setShowNovaTurmaModal(false);
       setShowTurmaImportPreviewModal(false);
       setNovaTurmaNome('');
       setTurmaImportRows([]);
-      
-      // Atualizar lista
       await fetchAlunos();
-      // Se existir uma função para buscar turmas, chamar ela aqui.
-      // Caso contrário, uma atualização de estado pode ser suficiente.
+      window.location.reload();
     } catch (err: any) {
       console.error('Erro na importação:', err);
       alert('Erro ao salvar turma/alunos: ' + err.message);
@@ -482,7 +549,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           </div>
           <div>
             <h1 className="text-xl font-bold">Gestão de Docentes & Estrutura Acadêmica</h1>
-            <p className="text-xs text-[#8CA0BD]">Gerenciamento de Professores, Alunos, Turmas e Atestados</p>
+            <p className="text-xs text-[#8CA0BD]">Gerenciamento completo de Professores, Alunos, Turmas e Atestados</p>
           </div>
         </div>
 
@@ -581,9 +648,10 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
               <button
                 onClick={() => setShowNovoAlunoModal(true)}
-                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg"
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg flex items-center gap-2"
               >
-                + Novo Aluno
+                <Plus className="w-4 h-4" />
+                <span>Novo Aluno</span>
               </button>
             </div>
           </div>
@@ -600,21 +668,33 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       type="text"
                       value={novoRa}
                       onChange={(e) => setNovoRa(e.target.value)}
-                      placeholder="Ex: 20261023"
+                      placeholder="Ex: MED-20263872"
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome Completo *</label>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome Completo do Aluno *</label>
                     <input
                       type="text"
                       value={novoNome}
                       onChange={(e) => setNovoNome(e.target.value)}
-                      placeholder="Ex: Ana Souza Lima"
+                      placeholder="Ex: Mariana Costa Lima"
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Curso</label>
+                    <select
+                      value={novoCurso}
+                      onChange={(e) => setNovoCurso(e.target.value)}
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    >
+                      <option value="Medicina">Medicina</option>
+                      <option value="Biomedicina">Biomedicina</option>
+                      <option value="Enfermagem">Enfermagem</option>
+                    </select>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#8CA0BD] mb-1">E-mail</label>
@@ -622,8 +702,17 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       type="email"
                       value={novoEmail}
                       onChange={(e) => setNovoEmail(e.target.value)}
-                      placeholder="ana.lima@aluno.uninove.br"
+                      placeholder="mariana.lima@aluno.uninove.br"
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Observações Médicas / Restrições (Opcional)</label>
+                    <textarea
+                      value={novoObs}
+                      onChange={(e) => setNovoObs(e.target.value)}
+                      placeholder="Ex: Alergia a látex, dispensa de peças..."
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white h-20 resize-none"
                     />
                   </div>
                   <div className="flex gap-3 pt-2">
@@ -638,7 +727,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       type="submit"
                       className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
                     >
-                      Salvar Aluno
+                      Confirmar Cadastro
                     </button>
                   </div>
                 </form>
@@ -670,7 +759,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                     onClick={confirmBatchImport}
                     className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] text-xs font-bold"
                   >
-                    Confirmar Importação em Lote
+                    Confirmar e Importar
                   </button>
                 </div>
               </div>
@@ -692,6 +781,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                   <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
                     <th className="py-3 px-4">RA</th>
                     <th className="py-3 px-4">Nome</th>
+                    <th className="py-3 px-4">Curso</th>
                     <th className="py-3 px-4 text-center">Frequência</th>
                     <th className="py-3 px-4 text-right">Ações</th>
                   </tr>
@@ -710,6 +800,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                             </span>
                           )}
                         </td>
+                        <td className="py-3 px-4 text-xs text-[#8CA0BD]">{aluno.curso || 'Medicina'}</td>
                         <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>
                           {frequencia.toFixed(1)}%
                         </td>
@@ -752,9 +843,10 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                   setProfIdEdit(null);
                   setShowProfModal(true);
                 }}
-                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg"
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg flex items-center gap-2"
               >
-                + Novo Professor
+                <Plus className="w-4 h-4" />
+                <span>Novo Professor</span>
               </button>
             )}
           </div>
@@ -771,7 +863,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       type="text"
                       value={profNome}
                       onChange={(e) => setProfNome(e.target.value)}
-                      placeholder="Ex: Prof. Dr. João"
+                      placeholder="Ex: Prof. Dr. Juliano Pereira"
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
@@ -782,13 +874,13 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       type="email"
                       value={profEmail}
                       onChange={(e) => setProfEmail(e.target.value)}
-                      placeholder="joao@uninove.br"
+                      placeholder="chamadabmf4@gmail.com"
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nova Senha/PIN (6 dígitos) {profIdEdit ? '(Opcional)' : '*'}</label>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">PIN / Senha (6 dígitos) {profIdEdit ? '(Opcional)' : '*'}</label>
                     <input
                       type="password"
                       inputMode="numeric"
@@ -807,7 +899,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       onChange={(e) => setProfPapel(e.target.value as any)}
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                     >
-                      <option value="professor">Professor</option>
+                      <option value="professor">Professor / Docente</option>
                       <option value="admin">Administrador Geral</option>
                     </select>
                   </div>
@@ -823,7 +915,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       type="submit"
                       className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
                     >
-                      Salvar
+                      Salvar Professor
                     </button>
                   </div>
                 </form>
@@ -831,33 +923,30 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
             </div>
           )}
 
-          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                  <th className="py-3 px-4">Nome</th>
-                  <th className="py-3 px-4">E-mail</th>
-                  <th className="py-3 px-4">Papel</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  {isAdmin && <th className="py-3 px-4 text-right">Ações</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {professores.map(p => (
-                  <tr key={p.id} className="hover:bg-white/[0.02]">
-                    <td className="py-3 px-4 font-medium text-white flex items-center gap-2">
-                      {p.nome}
-                      {p.papel === 'admin' && <span className="text-amber-400 text-xs">★ Admin</span>}
-                    </td>
-                    <td className="py-3 px-4 text-[#8CA0BD]">{p.email}</td>
-                    <td className="py-3 px-4 uppercase text-xs font-bold text-[var(--color-primary)]">{p.papel}</td>
-                    <td className="py-3 px-4 text-center">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${p.ativo ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-                        {p.ativo ? 'Ativo' : 'Inativo'}
-                      </span>
-                    </td>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {professores.map(p => {
+              const initials = p.nome.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+              return (
+                <div key={p.id} className="bg-[var(--color-surface)] border border-white/15 p-6 rounded-3xl shadow-xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-base flex items-center justify-center shadow-md">
+                        {initials}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-white text-base">{p.nome}</h3>
+                          {p.papel === 'admin' && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-bold text-[10px]">
+                              ADMIN
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#8CA0BD]">BMF4 • Medicina</p>
+                      </div>
+                    </div>
                     {isAdmin && (
-                      <td className="py-3 px-4 text-right space-x-2">
+                      <div className="flex items-center gap-1">
                         <button
                           onClick={() => {
                             setProfIdEdit(p.id);
@@ -867,24 +956,29 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                             setProfPin('');
                             setShowProfModal(true);
                           }}
-                          className="p-1.5 rounded-lg bg-white/5 text-white hover:bg-white/10"
-                          title="Editar / Redefinir PIN"
+                          className="p-2 rounded-xl bg-white/5 text-white hover:bg-white/10"
+                          title="Editar Professor"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleExcluirProfessor(p.id)}
-                          className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25"
+                          className="p-2 rounded-xl bg-red-500/10 text-red-400 hover:bg-red-500/25"
                           title="Excluir Professor"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
-                      </td>
+                      </div>
                     )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-[#8CA0BD] bg-[var(--color-bg-header)] p-3 rounded-2xl border border-white/5">
+                    <Mail className="w-4 h-4 text-[var(--color-primary)]" />
+                    <span>{p.email}</span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -894,42 +988,95 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
         <div className="space-y-6">
           <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold">Turmas de Medicina BMF4</h2>
-              <p className="text-xs text-[#8CA0BD]">Gerenciamento e importação de turmas.</p>
+              <h2 className="text-lg font-bold">Gestão de Turmas e Disciplinas</h2>
+              <p className="text-xs text-[#8CA0BD]">Cadastre turmas e importe listas de alunos via Word, PDF ou Excel.</p>
             </div>
             {isAdmin && (
               <button
-                onClick={() => setShowNovaTurmaModal(true)}
-                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg"
+                onClick={() => {
+                  setNovaTurmaNome('');
+                  setTurmaIdEdit(null);
+                  setShowNovaTurmaModal(true);
+                }}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg flex items-center gap-2"
               >
-                + Nova Turma / Importar
+                <Plus className="w-4 h-4" />
+                <span>+ Cadastrar Turma</span>
               </button>
             )}
           </div>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {turmas.map(t => (
-              <div key={t.id} className="bg-[var(--color-bg-header)] border border-white/15 p-5 rounded-2xl space-y-3">
-                <div className="font-bold text-white text-base">{t.nome}</div>
-                <div className="text-xs text-[#8CA0BD]">Semestre: {t.semestre}</div>
-                <div className="text-xs text-emerald-400 font-semibold">{t.ativa ? 'Turma Ativa' : 'Arquivada'}</div>
-              </div>
-            ))}
+            {turmas.map(t => {
+              const isSelected = t.id === selectedTurmaId;
+              const countAlunos = turmaAlunos.filter(ta => ta.turma_id === t.id).length;
+              return (
+                <div key={t.id} className={`bg-[var(--color-surface)] border p-6 rounded-3xl space-y-4 shadow-xl ${isSelected ? 'border-[var(--color-primary)]' : 'border-white/10'}`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2.5 py-1 rounded-full">Turma</span>
+                      <h3 className="font-bold text-white text-lg mt-1">{t.nome}</h3>
+                      <p className="text-xs text-[#8CA0BD]">Disciplina: BMF4</p>
+                    </div>
+                    {isSelected && (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs">
+                        Ativa
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-center">
+                    <div className="bg-[var(--color-bg-header)] p-3 rounded-2xl border border-white/5">
+                      <div className="text-lg font-bold text-white">{countAlunos}</div>
+                      <div className="text-[10px] text-[#8CA0BD]">Alunos Vinculados</div>
+                    </div>
+                    <div className="bg-[var(--color-bg-header)] p-3 rounded-2xl border border-white/5">
+                      <div className="text-lg font-bold text-white">{chamadas.filter(c => c.turma_id === t.id).length}</div>
+                      <div className="text-[10px] text-[#8CA0BD]">Aulas Realizadas</div>
+                    </div>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                      <button
+                        onClick={() => {
+                          setTurmaIdEdit(t.id);
+                          setNovaTurmaNome(t.nome);
+                          setTurmaSemestre(t.semestre);
+                          setShowNovaTurmaModal(true);
+                        }}
+                        className="flex-1 py-2 rounded-xl bg-white/5 text-white hover:bg-white/10 text-xs font-medium flex items-center justify-center gap-1.5"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        onClick={() => handleExcluirTurma(t.id)}
+                        className="p-2 rounded-xl bg-red-500/10 text-red-400 hover:bg-red-500/25"
+                        title="Excluir Turma"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
-          {/* Modal Nova Turma */}
+          {/* Modal Nova/Editar Turma */}
           {showNovaTurmaModal && (
             <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
               <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
-                <h2 className="text-lg font-bold">Nova Turma / Importar</h2>
+                <h2 className="text-lg font-bold">{turmaIdEdit ? 'Editar Turma' : 'Cadastrar / Importar Turma'}</h2>
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome da Turma *</label>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Nome da Turma / Disciplina *</label>
                     <input
                       type="text"
                       value={novaTurmaNome}
                       onChange={(e) => setNovaTurmaNome(e.target.value)}
-                      placeholder="Ex: Medicina 2026.2"
+                      placeholder="Ex: Medicina BMF4 - Turma A"
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                     />
                   </div>
@@ -942,18 +1089,28 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
                       className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                     />
                   </div>
-                  <button
-                    onClick={() => setShowNovaTurmaModal(false)}
-                    className="w-full py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
-                  >
-                    Cancelar
-                  </button>
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      onClick={() => setShowNovaTurmaModal(false)}
+                      className="flex-1 py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
+                    >
+                      Cancelar
+                    </button>
+                    {turmaIdEdit && (
+                      <button
+                        onClick={handleSalvarTurma}
+                        className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
+                      >
+                        Atualizar Turma
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Modal Preview Turma */}
+          {/* Modal Preview Turma Import */}
           {showTurmaImportPreviewModal && (
             <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
               <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-xl w-full p-6 shadow-2xl text-white space-y-4 max-h-[80vh] flex flex-col">
@@ -988,40 +1145,135 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
 
       {/* Atestados SubTab */}
       {subTab === 'atestados' && (
-        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <h2 className="text-lg font-bold">Atestados Médicos</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                  <th className="py-3 px-4">Aluno</th>
-                  <th className="py-3 px-4">Período</th>
-                  <th className="py-3 px-4">Motivo</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {atestados.map(at => {
-                  const aluno = alunos.find(a => a.id === at.aluno_id);
-                  return (
-                    <tr key={at.id} className="hover:bg-white/[0.02]">
-                      <td className="py-3 px-4 font-medium text-white">{aluno?.nome || 'Aluno'}</td>
-                      <td className="py-3 px-4 text-[#8CA0BD]">{at.data_inicio} até {at.data_fim}</td>
-                      <td className="py-3 px-4 text-[#8CA0BD]">{at.motivo || '-'}</td>
-                      <td className="py-3 px-4 text-center">
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                          at.status === 'aprovado' ? 'bg-emerald-500/20 text-emerald-400' :
-                          at.status === 'recusado' ? 'bg-red-500/20 text-red-400' :
-                          'bg-amber-500/20 text-amber-400'
-                        }`}>
-                          {at.status.toUpperCase()}
-                        </span>
+        <div className="space-y-6">
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold">Justificativas & Atestados Médicos BMF4</h2>
+              <p className="text-xs text-[#8CA0BD]">Envio, homologação, acompanhamento e controle de atestados médicos.</p>
+            </div>
+            <button
+              onClick={() => setShowAtestadoModal(true)}
+              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Inserir Novo Atestado</span>
+            </button>
+          </div>
+
+          {/* Modal Inserir Atestado */}
+          {showAtestadoModal && (
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-white space-y-4">
+                <h2 className="text-lg font-bold">Cadastrar Novo Atestado</h2>
+                <form onSubmit={handleSalvarAtestado} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Aluno *</label>
+                    <select
+                      value={atestadoAlunoId}
+                      onChange={(e) => setAtestadoAlunoId(e.target.value)}
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                      required
+                    >
+                      <option value="">Selecione o aluno...</option>
+                      {alunos.map(a => (
+                        <option key={a.id} value={a.id}>{a.nome} ({a.ra})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Data Início *</label>
+                      <input
+                        type="date"
+                        value={atestadoInicio}
+                        onChange={(e) => setAtestadoInicio(e.target.value)}
+                        className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Data Fim *</label>
+                      <input
+                        type="date"
+                        value={atestadoFim}
+                        onChange={(e) => setAtestadoFim(e.target.value)}
+                        className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#8CA0BD] mb-1">Motivo / CID</label>
+                    <input
+                      type="text"
+                      value={atestadoMotivo}
+                      onChange={(e) => setAtestadoMotivo(e.target.value)}
+                      placeholder="Ex: Gripe / Repouso 3 dias"
+                      className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    />
+                  </div>
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowAtestadoModal(false)}
+                      className="flex-1 py-2.5 rounded-xl bg-white/5 text-white text-xs font-medium"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold"
+                    >
+                      Salvar Atestado
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
+                    <th className="py-3 px-4">Aluno</th>
+                    <th className="py-3 px-4">Período</th>
+                    <th className="py-3 px-4">Motivo</th>
+                    <th className="py-3 px-4 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {atestados.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-[#8CA0BD] text-xs">
+                        Nenhuma justificativa ou atestado registrado.
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ) : (
+                    atestados.map(at => {
+                      const aluno = alunos.find(a => a.id === at.aluno_id);
+                      return (
+                        <tr key={at.id} className="hover:bg-white/[0.02]">
+                          <td className="py-3 px-4 font-medium text-white">{aluno?.nome || 'Aluno'}</td>
+                          <td className="py-3 px-4 text-[#8CA0BD]">{at.data_inicio} até {at.data_fim}</td>
+                          <td className="py-3 px-4 text-[#8CA0BD]">{at.motivo || '-'}</td>
+                          <td className="py-3 px-4 text-center">
+                            <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                              at.status === 'aprovado' ? 'bg-emerald-500/20 text-emerald-400' :
+                              at.status === 'recusado' ? 'bg-red-500/20 text-red-400' :
+                              'bg-amber-500/20 text-amber-400'
+                            }`}>
+                              {at.status.toUpperCase()}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
