@@ -26,7 +26,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
   const fetchProfessores = async () => {
     try {
       setError(null);
-      // Rule 1.8: list of names comes ONLY from listar_professores_login RPC (no table fallback)
       const { data, error: rpcError } = await supabase.rpc('listar_professores_login');
       if (rpcError) throw rpcError;
       setProfessores(data || []);
@@ -39,8 +38,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const emailToUse = altMode ? altEmail : selectedProf?.email;
-    if (!emailToUse || !pin || pin.length !== 6) {
-      setError('Selecione um professor e digite o PIN de 6 dígitos.');
+    if (!emailToUse || !pin) {
+      setError('Selecione um professor e digite o PIN.');
       return;
     }
 
@@ -56,7 +55,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
     } catch (err: any) {
       console.error('Erro no login:', err);
       if (err.message === 'Email not confirmed') {
-        setError('E-mail ainda não confirmado.');
+        setError('E-mail ainda não confirmado. Verifique sua caixa de entrada ou altere as configurações no Supabase.');
       } else {
         setError('PIN incorreto ou e-mail inválido. Verifique seus dados.');
       }
@@ -114,9 +113,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
         {error && (
           <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs sm:text-sm mb-5 text-center flex flex-col gap-2 items-center">
             <span>{error}</span>
-            <button onClick={fetchProfessores} className="px-3 py-1 rounded bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs">
-              Tentar de novo
-            </button>
+            {professores.length === 0 && (
+              <button onClick={fetchProfessores} className="px-3 py-1 rounded bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs">
+                Tentar de novo
+              </button>
+            )}
           </div>
         )}
 

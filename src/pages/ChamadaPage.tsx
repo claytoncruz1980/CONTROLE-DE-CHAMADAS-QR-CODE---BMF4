@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Turma, Disciplina, Professor, Chamada, Aluno, Presenca, Atividade, Atestado } from '../types/db';
 import { dbOps } from '../data/repository';
-import { CheckSquare, Lock, Tv, Camera, Check, X, AlertCircle, RefreshCw, Play, History, Shield } from 'lucide-react';
+import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play } from 'lucide-react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
+import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 
 interface ChamadaPageProps {
   turmas: Turma[];
@@ -38,39 +39,24 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [searchQuery, setSearchQuery] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showEncerradasModal, setShowEncerradasModal] = useState(false);
-  const [selectedChamadaEncerradaId, setSelectedChamadaEncerradaId] = useState<string | null>(null);
 
-  const isAdmin = currentProfessor?.papel === 'admin';
-
-  // Turma chamadas sorted by created_at desc
+  // Chamada em foco: a aberta mais recente da turma; sem aberta, a mais recente encerrada
   const turmaChamadas = chamadas
     .filter(c => c.turma_id === selectedTurmaId)
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    .sort((x, y) => (y.created_at || '').localeCompare(x.created_at || ''));
+  const chamadaAberta = turmaChamadas.find(c => c.status === 'aberta') || turmaChamadas[0];
 
-  const chamadasAbertas = turmaChamadas.filter(c => c.status === 'aberta');
-  const chamadasEncerradas = turmaChamadas.filter(c => c.status === 'encerrada');
-
-  // Active chamada in focus
-  const activeChamada = chamadasAbertas[0] || (selectedChamadaEncerradaId ? turmaChamadas.find(c => c.id === selectedChamadaEncerradaId) : undefined);
+  const activeChamada = chamadaAberta;
   const isAberta = activeChamada?.status === 'aberta';
 
-  // Refs for scanner to avoid camera restarts on realtime updates (Rule 3.3)
-  const activeChamadaRef = useRef(activeChamada);
-  activeChamadaRef.current = activeChamada;
-  const periodoRef = useRef(periodo);
-  periodoRef.current = periodo;
-  const currentProfessorRef = useRef(currentProfessor);
-  currentProfessorRef.current = currentProfessor;
-
-  const turmaAlunosList = React.useMemo(() => {
-    const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
-    return alunos
-      .filter(a => alunoIdsInTurma.has(a.id))
-      .sort((a, b) => a.nome.localeCompare(b.nome));
-  }, [turmaAlunos, selectedTurmaId, alunos]);
+  // Turma alunos mapping
+  const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
+  const turmaAlunosList = alunos
+    .filter(a => alunoIdsInTurma.has(a.id))
+    .sort((a, b) => a.nome.localeCompare(b.nome));
 
   const filteredAlunos = turmaAlunosList.filter(a =>
     a.nome.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -88,37 +74,34 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
       gain.gain.setValueAtTime(0.1, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + 0.3);
-    } catch {
-      // ignore
+    } catch (e) {
+      // ignore audio errors if blocked
     }
   };
 
+  const periodosAtuais = (): ('1a' | '2a')[] => (periodo === 'integral' ? ['1a', '2a'] : [periodo]);
+
   const handleSetPresenca = async (alunoId: string, status: 'presente' | 'falta' | 'justificada') => {
-    if (!activeChamada) return;
-    if (!isAberta && !isAdmin) {
-      setActionError('Apenas administradores podem alterar presenças de chamadas encerradas.');
-      return;
-    }
+    if (!activeChamada || !isAberta) return;
     try {
       setActionError(null);
-      const periodosToRecord = periodo === 'integral' ? ['1a', '2a'] : [periodo];
-      for (const p of periodosToRecord) {
-        await dbOps.upsertPresenca({
+      await dbOps.upsertPresencasBatch(
+        periodosAtuais().map(p => ({
           chamada_id: activeChamada.id,
           aluno_id: alunoId,
-          periodo: p as any,
+          periodo: p,
           status,
           origem: 'manual',
           registrado_por: currentProfessor?.id,
-        });
-      }
+        }))
+      );
       if (status === 'presente') playChime();
     } catch (err: any) {
       console.error('Erro ao registrar presença:', err);
@@ -126,122 +109,107 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     }
   };
 
-  const handleMarcarTodos = async (status: 'presente' | 'falta') => {
-    if (!activeChamada || !isAberta) return;
+  const handleMarcarTodos = async () => {
+    if (!activeChamada || !isAberta || turmaAlunosList.length === 0) return;
     try {
       setActionError(null);
-      const periodosToRecord = periodo === 'integral' ? ['1a', '2a'] : [periodo];
-      const batch: any[] = [];
-      for (const aluno of turmaAlunosList) {
-        for (const p of periodosToRecord) {
-          batch.push({
-            chamada_id: activeChamada.id,
-            aluno_id: aluno.id,
-            periodo: p,
-            status,
-            origem: 'manual',
-            registrado_por: currentProfessor?.id,
-          });
-        }
-      }
-      // Single network call for batch upsert (Rule R6)
-      await dbOps.upsertPresencasBatch(batch);
-      if (status === 'presente') playChime();
+      const linhas = turmaAlunosList.flatMap(aluno =>
+        periodosAtuais().map(p => ({
+          chamada_id: activeChamada.id,
+          aluno_id: aluno.id,
+          periodo: p,
+          status: 'presente',
+          origem: 'manual',
+          registrado_por: currentProfessor?.id,
+        }))
+      );
+      await dbOps.upsertPresencasBatch(linhas);
+      playChime();
     } catch (err: any) {
       console.error('Erro ao marcar todos:', err);
       setActionError(err.message || 'Erro ao marcar todos');
     }
   };
 
-  const handleZerarPeriodo = async () => {
+  const handleZerar = async () => {
     if (!activeChamada || !isAberta) return;
-    if (!window.confirm(`Deseja realmente zerar todos os registros de presença da ${periodo.toUpperCase()} aula?`)) return;
+    const qual = periodo === 'integral' ? 'das duas aulas' : periodo === '1a' ? 'da 1ª aula' : 'da 2ª aula';
+    if (!window.confirm(`Apagar todos os registros ${qual} desta chamada? Isso volta todos os alunos para "pendente".`)) return;
     try {
       setActionError(null);
       await dbOps.apagarPresencasPeriodo(activeChamada.id, periodo);
     } catch (err: any) {
-      console.error('Erro ao zerar período:', err);
-      setActionError(err.message || 'Erro ao zerar período');
+      console.error('Erro ao zerar chamada:', err);
+      setActionError(err.message || 'Erro ao zerar chamada');
     }
   };
 
   const handleEncerrarChamada = async () => {
-    if (!activeChamada || !isAberta) return;
-    if (!window.confirm('Deseja realmente encerrar esta chamada? Alunos sem registro receberão falta (ou justificada se houver atestado aprovado).')) return;
+    if (!activeChamada) return;
+    if (!window.confirm('Deseja realmente encerrar esta chamada? Alunos sem registro receberão falta (ou justificada se houver atestado).')) return;
     try {
       setActionError(null);
+      // Uma única transação no banco: não depende da lista que está na tela
       await dbOps.encerrarChamadaRpc(activeChamada.id);
-      setSelectedChamadaEncerradaId(null);
     } catch (err: any) {
       console.error('Erro ao encerrar chamada:', err);
       setActionError(err.message || 'Erro ao encerrar chamada');
     }
   };
 
-  // Camera QR scanner effect with useRef dependencies (Rule 3.3)
+  // Camera QR scanner: o efeito só recria a câmera quando liga/desliga ou troca de chamada.
+  // Os valores que mudam a todo momento (alunos, período) ficam em um ref.
+  const scanCtx = useRef({ activeChamadaId: '', periodos: ['1a'] as ('1a' | '2a')[], alunos: turmaAlunosList, professorId: currentProfessor?.id, playChime });
+  scanCtx.current = {
+    activeChamadaId: activeChamada?.id || '',
+    periodos: periodosAtuais(),
+    alunos: turmaAlunosList,
+    professorId: currentProfessor?.id,
+    playChime,
+  };
+  const ultimoScan = useRef<{ texto: string; em: number }>({ texto: '', em: 0 });
+  const activeChamadaId = activeChamada?.id;
+  const chamadaAbertaAgora = isAberta;
+
   useEffect(() => {
-    let html5QrCode: Html5QrcodeScanner | null = null;
-    let lastScanTime = 0;
-    let lastScannedRa = '';
+    if (!scanning || !activeChamadaId || !chamadaAbertaAgora) return;
 
-    if (scanning) {
-      html5QrCode = new Html5QrcodeScanner(
-        "reader",
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        false
-      );
-      html5QrCode.render(
-        async (decodedText) => {
-          const now = Date.now();
-          const currentChamada = activeChamadaRef.current;
-          const currentPeriodo = periodoRef.current;
-          const prof = currentProfessorRef.current;
+    const scanner = new Html5QrcodeScanner('reader', { fps: 10, qrbox: { width: 250, height: 250 } }, false);
+    scanner.render(
+      async (decodedText) => {
+        const texto = decodedText.trim();
+        const agora = Date.now();
+        // Ignora a mesma leitura repetida em sequência
+        if (texto === ultimoScan.current.texto && agora - ultimoScan.current.em < 3000) return;
+        ultimoScan.current = { texto, em: agora };
 
-          if (!currentChamada || currentChamada.status !== 'aberta') {
-            setScannerError('Nenhuma chamada aberta para leitura.');
-            return;
-          }
+        const ctx = scanCtx.current;
+        try {
+          setScannerError(null);
+          const aluno = ctx.alunos.find(a => a.ra === texto);
+          if (!aluno) throw new Error(`RA ${texto} não encontrado nesta turma.`);
+          await dbOps.upsertPresencasBatch(
+            ctx.periodos.map(p => ({
+              chamada_id: ctx.activeChamadaId,
+              aluno_id: aluno.id,
+              periodo: p,
+              status: 'presente',
+              origem: 'leitura_professor',
+              registrado_por: ctx.professorId,
+            }))
+          );
+          ctx.playChime();
+        } catch (err: any) {
+          setScannerError(err.message || 'Erro ao ler QR Code.');
+        }
+      },
+      () => {}
+    );
 
-          // Ignore repeated reading within 3 seconds
-          if (decodedText === lastScannedRa && now - lastScanTime < 3000) {
-            return;
-          }
-          lastScannedRa = decodedText;
-          lastScanTime = now;
-
-          try {
-            setScannerError(null);
-            const raClean = decodedText.trim();
-            const aluno = turmaAlunosList.find(a => a.ra === raClean);
-            if (!aluno) {
-              throw new Error(`RA ${raClean} não encontrado nesta turma.`);
-            }
-
-            const periodosToRecord = currentPeriodo === 'integral' ? ['1a', '2a'] : [currentPeriodo];
-            for (const p of periodosToRecord) {
-              await dbOps.upsertPresenca({
-                chamada_id: currentChamada.id,
-                aluno_id: aluno.id,
-                periodo: p as any,
-                status: 'presente',
-                origem: 'leitura_professor',
-                registrado_por: prof?.id,
-              });
-            }
-            playChime();
-          } catch (err: any) {
-            setScannerError(err.message || 'Erro ao ler QR Code.');
-          }
-        },
-        () => {}
-      );
-    }
     return () => {
-      if (html5QrCode) {
-        html5QrCode.clear().catch(() => {});
-      }
+      scanner.clear().catch(() => {});
     };
-  }, [scanning, turmaAlunosList]);
+  }, [scanning, activeChamadaId, chamadaAbertaAgora]);
 
   return (
     <div className="space-y-6 pb-20">
@@ -253,132 +221,105 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
       )}
 
       {/* Class Card */}
-      {!activeChamada ? (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-12 text-center space-y-4 shadow-xl">
-          <div className="w-16 h-16 rounded-full bg-white/5 text-[#8CA0BD] flex items-center justify-center mx-auto">
-            <Lock className="w-8 h-8" />
+      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1">TÍTULO DA AULA</div>
+            <input
+              key={`${activeChamada?.id || 'nenhuma'}-${activeChamada?.titulo || ''}`}
+              type="text"
+              defaultValue={activeChamada?.titulo || disciplinaObj?.nome || 'Aula sem título'}
+              onBlur={async (e) => {
+                const novo = e.target.value.trim();
+                if (activeChamada && novo && novo !== (activeChamada.titulo || '')) {
+                  try {
+                    await dbOps.atualizarChamada(activeChamada.id, { titulo: novo });
+                  } catch (err: any) {
+                    setActionError(err.message || 'Erro ao salvar o título da aula.');
+                  }
+                }
+              }}
+              className="text-xl sm:text-2xl font-bold bg-transparent text-white border-b border-transparent hover:border-white/20 focus:border-[#00BFA6] focus:outline-none w-full max-w-md pb-1"
+            />
+            <div className="flex items-center gap-3 mt-2 text-xs text-[#8CA0BD]">
+              <span>Docente: <b className="text-white">{docenteObj?.nome || currentProfessor?.nome || 'N/A'}</b></span>
+              <span>•</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#00BFA6]/10 text-[#00BFA6] border border-[#00BFA6]/20 font-medium">
+                {disciplinaObj?.nome || 'Disciplina'}
+              </span>
+            </div>
           </div>
-          <h2 className="text-xl font-bold">Chamada Não Iniciada</h2>
-          <p className="text-sm text-[#8CA0BD] max-w-md mx-auto leading-relaxed">
-            Nenhuma chamada aberta nesta turma. Clique no botão abaixo para configurar e iniciar uma nova aula ou ver chamadas encerradas.
-          </p>
-          <div className="flex items-center justify-center gap-3 pt-2">
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+              isAberta ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
+            }`}>
+              {isAberta ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> : <Lock className="w-3 h-3" />}
+              <span>{isAberta ? 'Aberta' : 'Fechada'}</span>
+            </div>
+
             <button
               onClick={onOpenModalNovaAula}
-              className="py-3 px-6 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-sm shadow-lg hover:opacity-95 transition-all inline-flex items-center gap-2"
+              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
             >
               <Play className="w-4 h-4" />
-              <span>Nova Aula</span>
+              <span>Configurar & Abrir Nova Aula</span>
             </button>
-            {chamadasEncerradas.length > 0 && (
-              <button
-                onClick={() => setShowEncerradasModal(true)}
-                className="py-3 px-6 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-sm hover:bg-white/10 transition-colors inline-flex items-center gap-2"
-              >
-                <History className="w-4 h-4 text-[#00BFA6]" />
-                <span>Ver chamadas encerradas ({chamadasEncerradas.length})</span>
-              </button>
+
+            {activeChamada && (
+              <>
+                <button
+                  onClick={() => setScanning(!scanning)}
+                  className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
+                >
+                  <Camera className="w-4 h-4 text-[#00BFA6]" />
+                  <span>{scanning ? 'Fechar Câmera' : 'Ler RA'}</span>
+                </button>
+
+                {isAberta && (
+                  <button
+                    onClick={() => setShowQr(v => !v)}
+                    className={`py-2.5 px-4 rounded-xl border text-xs font-medium transition-colors flex items-center gap-2 ${
+                      showQr ? 'bg-[#00BFA6]/15 border-[#00BFA6]/50 text-[#00BFA6]' : 'bg-white/5 border-white/10 text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <QrCode className="w-4 h-4 text-[#00BFA6]" />
+                    <span>{showQr ? 'Ocultar QR' : 'QR Code Dinâmico'}</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => onNavigateToTelao(activeChamada.id)}
+                  className="py-2.5 px-4 rounded-xl bg-[#0F1B33] border border-[#00BFA6]/40 text-[#00BFA6] font-medium text-xs hover:bg-[#00BFA6]/10 transition-colors flex items-center gap-2"
+                >
+                  <Tv className="w-4 h-4" />
+                  <span>Telão</span>
+                </button>
+              </>
             )}
           </div>
         </div>
-      ) : (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1">
-                TÍTULO DA AULA {!isAberta && '(ENCERRADA - CORREÇÃO DE ADMIN)'}
-              </div>
-              <input
-                key={`${activeChamada.id}_${activeChamada.titulo}`}
-                type="text"
-                defaultValue={activeChamada.titulo || disciplinaObj?.nome || 'Aula'}
-                onBlur={async (e) => {
-                  if (activeChamada && e.target.value !== activeChamada.titulo) {
-                    try {
-                      await dbOps.atualizarChamada(activeChamada.id, { titulo: e.target.value });
-                    } catch (err: any) {
-                      setActionError(err.message || 'Erro ao atualizar título');
-                    }
-                  }
-                }}
-                className="text-xl sm:text-2xl font-bold bg-transparent text-white border-b border-transparent hover:border-white/20 focus:border-[#00BFA6] focus:outline-none w-full max-w-md pb-1"
-              />
-              <div className="flex items-center gap-3 mt-2 text-xs text-[#8CA0BD]">
-                <span>Docente: <b className="text-white">{docenteObj?.nome || currentProfessor?.nome || 'N/A'}</b></span>
-                <span>•</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#00BFA6]/10 text-[#00BFA6] border border-[#00BFA6]/20 font-medium">
-                  {disciplinaObj?.nome || 'Disciplina'}
-                </span>
-                <span>•</span>
-                <span>Data: {activeChamada.data_aula}</span>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
-                isAberta ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
-              }`}>
-                {isAberta ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> : <Lock className="w-3 h-3" />}
-                <span>{isAberta ? 'Aberta' : 'Encerrada'}</span>
-              </div>
-
-              {isAberta && (
-                <>
-                  <button
-                    onClick={onOpenModalNovaAula}
-                    className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
-                  >
-                    <Play className="w-4 h-4" />
-                    <span>Nova Aula</span>
-                  </button>
-                  <button
-                    onClick={() => setScanning(!scanning)}
-                    className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
-                  >
-                    <Camera className="w-4 h-4 text-[#00BFA6]" />
-                    <span>{scanning ? 'Fechar Câmera' : 'Ler RA'}</span>
-                  </button>
-                  <button
-                    onClick={() => onNavigateToTelao(activeChamada.id)}
-                    className="py-2.5 px-4 rounded-xl bg-[#0F1B33] border border-[#00BFA6]/40 text-[#00BFA6] font-medium text-xs hover:bg-[#00BFA6]/10 transition-colors flex items-center gap-2"
-                  >
-                    <Tv className="w-4 h-4" />
-                    <span>Telão</span>
-                  </button>
-                </>
-              )}
-
-              {selectedChamadaEncerradaId && (
-                <button
-                  onClick={() => setSelectedChamadaEncerradaId(null)}
-                  className="py-2 px-4 rounded-xl bg-white/10 text-white text-xs font-medium hover:bg-white/20"
-                >
-                  Voltar para Chamadas Abertas
-                </button>
-              )}
-
-              {chamadasEncerradas.length > 0 && !selectedChamadaEncerradaId && (
-                <button
-                  onClick={() => setShowEncerradasModal(true)}
-                  className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
-                >
-                  <History className="w-4 h-4 text-[#00BFA6]" />
-                  <span>Histórico ({chamadasEncerradas.length})</span>
-                </button>
-              )}
-            </div>
+        {/* Scanner reader container */}
+        {scanning && (
+          <div className="bg-[#0B1730] p-4 rounded-2xl border border-white/10 max-w-md mx-auto space-y-3">
+            <div id="reader" className="w-full overflow-hidden rounded-xl"></div>
+            {scannerError && <div className="text-xs text-red-400 text-center">{scannerError}</div>}
           </div>
+        )}
 
-          {/* Scanner container */}
-          {scanning && isAberta && (
-            <div className="bg-[#0B1730] p-4 rounded-2xl border border-white/10 max-w-md mx-auto space-y-3">
-              <div id="reader" className="w-full overflow-hidden rounded-xl"></div>
-              {scannerError && <div className="text-xs text-red-400 text-center">{scannerError}</div>}
-              <div className="text-[11px] text-[#8CA0BD] text-center">Aponte para o crachá/QR do aluno contendo o RA</div>
+        {/* QR dinâmico embutido (mesmo componente do Telão) */}
+        {showQr && activeChamada && isAberta && (
+          <div className="bg-[#0B1730] p-5 rounded-2xl border border-[#00BFA6]/30 space-y-3">
+            <div className="text-center text-xs text-[#8CA0BD]">
+              QR do período <span className="text-[#00BFA6] font-bold uppercase">{periodo === 'integral' ? 'Integral (1ª + 2ª)' : periodo}</span> — troque o período logo abaixo.
             </div>
-          )}
+            <QrDinamicoPanel chamada={activeChamada} periodo={periodo} tamanho={240} />
+          </div>
+        )}
 
-          {/* Period selector & actions */}
+        {/* Period Selector */}
+        {activeChamada && (
           <div className="pt-2 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2 bg-[#0B1730] p-1.5 rounded-2xl border border-white/5 w-full sm:w-auto">
               <button
@@ -408,18 +349,18 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
             </div>
 
             {isAberta && (
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <button
-                  onClick={() => handleMarcarTodos('presente')}
+                  onClick={handleMarcarTodos}
                   className="py-2 px-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium hover:bg-emerald-500/25 transition-colors"
                 >
                   ✓ Marcar Todos (P)
                 </button>
                 <button
-                  onClick={handleZerarPeriodo}
+                  onClick={handleZerar}
                   className="py-2 px-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/25 transition-colors"
                 >
-                  ✕ Zerar Período
+                  ✕ Zerar
                 </button>
                 <button
                   onClick={handleEncerrarChamada}
@@ -430,26 +371,45 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Alunos Table */}
-      {activeChamada && (
+      {/* Alunos Attendance List */}
+      {!activeChamada ? (
+        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-12 text-center space-y-4 shadow-xl">
+          <div className="w-16 h-16 rounded-full bg-white/5 text-[#8CA0BD] flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold">Chamada Não Iniciada</h2>
+          <p className="text-sm text-[#8CA0BD] max-w-md mx-auto leading-relaxed">
+            O QR Code fica oculto por segurança quando a chamada está fechada. Clique no botão abaixo para configurar e iniciar a aula da turma.
+          </p>
+          <button
+            onClick={onOpenModalNovaAula}
+            className="py-3 px-6 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-sm shadow-lg hover:opacity-95 transition-all inline-flex items-center gap-2"
+          >
+            <Play className="w-4 h-4" />
+            <span>Nova Aula</span>
+          </button>
+        </div>
+      ) : (
         <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center justify-between">
             <div className="text-sm font-bold">
               Alunos da Turma ({filteredAlunos.length} listados)
             </div>
-            <div className="w-full sm:w-72">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por nome ou RA..."
-                className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-[#00BFA6]"
-              />
+            <div className="text-xs text-[#8CA0BD]">
+              Período ativo: <span className="text-[#00BFA6] font-bold uppercase">{periodo}</span>
             </div>
           </div>
+
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar aluno por nome ou RA..."
+            className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
+          />
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -457,9 +417,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
                   <th className="py-3 px-4">RA</th>
                   <th className="py-3 px-4">Nome do Aluno</th>
-                  <th className="py-3 px-4 text-center">1ª Aula (Status / Origem)</th>
-                  <th className="py-3 px-4 text-center">2ª Aula (Status / Origem)</th>
-                  <th className="py-3 px-4 text-right">Ações P / F / J</th>
+                  <th className="py-3 px-4 text-center">Status 1ª Aula</th>
+                  <th className="py-3 px-4 text-center">Status 2ª Aula</th>
+                  <th className="py-3 px-4 text-right">Ações Rápidas</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -472,30 +432,28 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <td className="py-3 px-4 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
                       <td className="py-3 px-4 font-medium text-white">{aluno.nome}</td>
                       <td className="py-3 px-4 text-center">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold ${
                           pres1?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
                           pres1?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
-                          pres1?.status === 'falta' ? 'bg-red-500/20 text-red-400' :
-                          'bg-white/5 text-[#8CA0BD]'
+                          'bg-red-500/20 text-red-400'
                         }`}>
-                          <span>{pres1?.status ? pres1.status.toUpperCase() : 'PENDENTE'}</span>
-                          {pres1?.origem && <span className="text-[9px] opacity-75 font-normal">({pres1.origem})</span>}
+                          {pres1?.status ? pres1.status.toUpperCase() : 'PENDENTE'}
+                          {pres1?.origem && <span className="text-[9px] opacity-75 ml-1">({pres1.origem})</span>}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold ${
                           pres2?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
                           pres2?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
-                          pres2?.status === 'falta' ? 'bg-red-500/20 text-red-400' :
-                          'bg-white/5 text-[#8CA0BD]'
+                          'bg-red-500/20 text-red-400'
                         }`}>
-                          <span>{pres2?.status ? pres2.status.toUpperCase() : 'PENDENTE'}</span>
-                          {pres2?.origem && <span className="text-[9px] opacity-75 font-normal">({pres2.origem})</span>}
+                          {pres2?.status ? pres2.status.toUpperCase() : 'PENDENTE'}
+                          {pres2?.origem && <span className="text-[9px] opacity-75 ml-1">({pres2.origem})</span>}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right space-x-1.5">
                         <button
-                          disabled={!isAberta && !isAdmin}
+                          disabled={!isAberta}
                           onClick={() => handleSetPresenca(aluno.id, 'presente')}
                           className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/25 text-xs font-bold disabled:opacity-40"
                           title="Presente"
@@ -503,7 +461,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                           P
                         </button>
                         <button
-                          disabled={!isAberta && !isAdmin}
+                          disabled={!isAberta}
                           onClick={() => handleSetPresenca(aluno.id, 'falta')}
                           className="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25 text-xs font-bold disabled:opacity-40"
                           title="Falta"
@@ -511,7 +469,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                           F
                         </button>
                         <button
-                          disabled={!isAberta && !isAdmin}
+                          disabled={!isAberta}
                           onClick={() => handleSetPresenca(aluno.id, 'justificada')}
                           className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/25 text-xs font-bold disabled:opacity-40"
                           title="Justificada"
@@ -524,46 +482,6 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 })}
               </tbody>
             </table>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Historico Chamadas Encerradas */}
-      {showEncerradasModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <h3 className="text-lg font-bold">Chamadas Encerradas da Turma</h3>
-              <button onClick={() => setShowEncerradasModal(false)} className="p-2 text-[#8CA0BD] hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="max-h-96 overflow-y-auto space-y-2">
-              {chamadasEncerradas.map(c => {
-                const disc = disciplinas.find(d => d.id === c.disciplina_id);
-                return (
-                  <div
-                    key={c.id}
-                    onClick={() => {
-                      setSelectedChamadaEncerradaId(c.id);
-                      setShowEncerradasModal(false);
-                    }}
-                    className="p-4 rounded-2xl bg-[#0B1730] border border-white/5 flex items-center justify-between cursor-pointer hover:border-[#00BFA6] transition-all"
-                  >
-                    <div>
-                      <div className="font-bold text-white text-sm">{c.titulo || disc?.nome || 'Aula'}</div>
-                      <div className="text-xs text-[#8CA0BD]">Data: {c.data_aula} • {disc?.nome}</div>
-                    </div>
-                    <span className="px-3 py-1 rounded-xl bg-white/5 text-white font-medium text-xs hover:bg-white/10">
-                      Visualizar / Corrigir
-                    </span>
-                  </div>
-                );
-              })}
-              {chamadasEncerradas.length === 0 && (
-                <div className="text-center py-8 text-xs text-[#8CA0BD]">Nenhuma chamada encerrada encontrada.</div>
-              )}
-            </div>
           </div>
         </div>
       )}

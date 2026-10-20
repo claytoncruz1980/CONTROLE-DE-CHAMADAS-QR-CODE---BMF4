@@ -1,3 +1,4 @@
+import { createRequire } from 'module'; const require = createRequire(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -128657,12 +128658,15 @@ async function handler5(req, res) {
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = req.headers.authorization;
   if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    return res.status(401).json({ error: "Unauthorized cron request" });
+    const qSecret = req.query?.secret;
+    if (qSecret !== cronSecret) {
+      return res.status(401).json({ error: "Unauthorized cron request" });
+    }
   }
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !serviceRoleKey) {
-    return res.status(500).json({ error: "Supabase credentials missing on server" });
+    return res.status(500).json({ error: "Supabase credentials missing" });
   }
   const client = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
   const { data, error: error3 } = await client.from("turmas").select("id").limit(1);

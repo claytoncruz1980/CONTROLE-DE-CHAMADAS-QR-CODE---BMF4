@@ -1,24 +1,36 @@
 import { supabase } from './supabase';
 
+// Chama as APIs de administrador (/api/professores/*) com o token do usuário logado.
 export async function chamarApiAdmin(rota: string, corpo: any) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) {
-    throw new Error('Sessão expirada ou não encontrada.');
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) throw new Error('Sessão expirada. Entre novamente.');
+
+  let res: Response;
+  try {
+    res = await fetch(`/api/professores/${rota}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(corpo),
+    });
+  } catch {
+    throw new Error('Não foi possível falar com o servidor. Verifique a conexão.');
   }
 
-  const res = await fetch(rota, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${session.access_token}`
-    },
-    body: JSON.stringify(corpo)
-  });
-
-  const json = await res.json().catch(() => ({}));
+  let json: any = null;
+  try {
+    json = await res.json();
+  } catch {
+    /* resposta sem corpo */
+  }
   if (!res.ok) {
-    throw new Error(json.error || `Erro na requisição (${res.status})`);
+    throw new Error(json?.error || `Erro ${res.status} ao falar com o servidor.`);
   }
-
   return json;
+}
+
+export function gerarPin(): string {
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  return String(100000 + (n[0] % 900000));
 }

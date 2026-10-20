@@ -89,19 +89,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
 
   const handleNotaBlur = async (alunoId: string, ativ: Atividade, valorStr: string) => {
     const key = `${alunoId}-${ativ.id}`;
-    if (valorStr === '') {
-      // Empty input deletes the note
-      try {
-        setSavingKey(key);
-        await dbOps.excluirNota(ativ.id, alunoId);
-        setTimeout(() => setSavingKey(null), 1000);
-      } catch (err: any) {
-        console.error('Erro ao apagar nota:', err);
-        setErrorKey(key);
-      }
-      return;
-    }
-
+    if (valorStr === '') return;
     const valor = parseFloat(valorStr);
     if (isNaN(valor) || valor < 0 || valor > ativ.nota_maxima) {
       setErrorKey(key);
@@ -113,23 +101,23 @@ export const NotasPage: React.FC<NotasPageProps> = ({
     if (notaRec && Number(notaRec.valor) === valor) return;
 
     try {
-      setSavingKey(key);
-      setErrorKey(null);
       await dbOps.upsertNota({
         atividade_id: ativ.id,
         aluno_id: alunoId,
         valor,
       });
-      setTimeout(() => setSavingKey(null), 1000);
+      // "Salvo" só aparece depois que o servidor confirmou
+      setSavingKey(key);
+      setTimeout(() => setSavingKey(null), 1500);
     } catch (err: any) {
       console.error('Erro ao salvar nota:', err);
       setErrorKey(key);
-      setError(err.message || 'Erro ao salvar nota');
+      setTimeout(() => setErrorKey(null), 4000);
     }
   };
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-6 pb-20">
       {/* Header bar */}
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -173,9 +161,8 @@ export const NotasPage: React.FC<NotasPageProps> = ({
       </div>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm flex items-center gap-2">
-          <AlertCircle className="w-5 h-5 shrink-0" />
-          <span>{error}</span>
+        <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm">
+          {error}
         </div>
       )}
 
@@ -249,7 +236,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
 
       {/* Grades Grid Table */}
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto space-y-4">
-        {/* Atividades list header */}
+        {/* Atividades list header with edit/delete */}
         <div className="flex items-center gap-3 overflow-x-auto pb-2 border-b border-white/10">
           <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider shrink-0">Atividades:</div>
           {turmaAtividades.map(ativ => (
@@ -279,9 +266,6 @@ export const NotasPage: React.FC<NotasPageProps> = ({
               </button>
             </div>
           ))}
-          {turmaAtividades.length === 0 && (
-            <div className="text-xs text-[#8CA0BD]">Nenhuma atividade cadastrada para esta disciplina.</div>
-          )}
         </div>
 
         <table className="w-full text-left text-sm">

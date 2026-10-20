@@ -1,7 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Turma, Disciplina, Professor, Atividade } from '../types/db';
+import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula } from '../types/db';
 import { dbOps } from '../data/repository';
-import { Tv, X, Heart, Microscope, Layers, Plus, Trash2 } from 'lucide-react';
+import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock } from 'lucide-react';
+
+function dataHoje(): string {
+  const d = new Date();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
+function horaAgora(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 
 interface ModalAbrirAulaProps {
   isOpen: boolean;
@@ -10,6 +22,8 @@ interface ModalAbrirAulaProps {
   disciplinas: Disciplina[];
   professores: Professor[];
   atividades: Atividade[];
+  vinculos: Vinculo[];
+  temasAula: TemaAula[];
   currentProfessor: Professor | null;
   selectedTurmaId: string;
   onAbrirAula: (payload: {
@@ -22,9 +36,9 @@ interface ModalAbrirAulaProps {
     laboratorio?: 'anatomia' | 'histologia' | 'integrado';
     titulo?: string;
     data_aula: string;
-    hora_inicio?: string;
-    hora_fim?: string;
-    observacoes?: string;
+    hora_inicio?: string | null;
+    hora_fim?: string | null;
+    observacoes?: string | null;
     qr_intervalo_seg: number;
   }) => Promise<void>;
 }
@@ -36,132 +50,117 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   disciplinas,
   professores,
   atividades,
+  vinculos,
+  temasAula,
   currentProfessor,
   selectedTurmaId,
   onAbrirAula,
 }) => {
-  const isAdmin = currentProfessor?.papel === 'admin';
-
   const [turmaId, setTurmaId] = useState(selectedTurmaId || (turmas[0]?.id ?? ''));
-  const [professorId, setProfessorId] = useState(currentProfessor?.id ?? (professores[0]?.id ?? ''));
+  const [professorId, setProfessorId] = useState(currentProfessor?.id ?? '');
+  const [disciplinaId, setDisciplinaId] = useState(disciplinas[0]?.id ?? '');
   const [categoria, setCategoria] = useState<'teorica' | 'pratica'>('pratica');
   const [subtipo, setSubtipo] = useState<'regular' | 'atividade_pratica'>('regular');
   const [atividadeId, setAtividadeId] = useState<string>('');
   const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | 'integrado'>('anatomia');
-  const [disciplinaId, setDisciplinaId] = useState('');
-  const [dataAula, setDataAula] = useState(new Date().toISOString().split('T')[0]);
-  const [horaInicio, setHoraInicio] = useState(new Date().toTimeString().substring(0, 5));
-  const [horaFim, setHoraFim] = useState('');
   const [tituloTeorica, setTituloTeorica] = useState('');
-  const [titulosSalvos, setTitulosSalvos] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('bmf4_titulos_teorica');
-      return saved ? JSON.parse(saved) : ['Introdução ao Sistema Nervoso', 'Cardiologia Básica', 'Pneumologia Clínica'];
-    } catch {
-      return [];
-    }
-  });
-  const [novoTituloInput, setNovoTituloInput] = useState('');
-  const [showNovoTitulo, setShowNovoTitulo] = useState(false);
-  const [observacoes, setObservacoes] = useState('');
   const [intervalo, setIntervalo] = useState<number>(60);
+  const [tema, setTema] = useState('');
+  const [dataAula, setDataAula] = useState(dataHoje());
+  const [horaInicio, setHoraInicio] = useState(horaAgora());
+  const [horaFim, setHoraFim] = useState('');
+  const [observacoes, setObservacoes] = useState('');
+  const [criandoAtividades, setCriandoAtividades] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Reset fields ONLY when opening modal (Rule from prompt 3.1)
   useEffect(() => {
     if (isOpen) {
       setTurmaId(selectedTurmaId || (turmas[0]?.id ?? ''));
       setProfessorId(currentProfessor?.id ?? (professores[0]?.id ?? ''));
-      setCategoria('pratica');
-      setSubtipo('regular');
-      setAtividadeId('');
-      setLaboratorio('anatomia');
-      setDataAula(new Date().toISOString().split('T')[0]);
-      setHoraInicio(new Date().toTimeString().substring(0, 5));
-      setHoraFim('');
+      setDisciplinaId(disciplinas[0]?.id ?? '');
       setTituloTeorica('');
+      setTema('');
+      setAtividadeId('');
+      setDataAula(dataHoje());
+      setHoraInicio(horaAgora());
+      setHoraFim('');
       setObservacoes('');
-      setIntervalo(60);
       setError(null);
     }
+    // Só reinicia ao abrir. Se dependesse das listas, cada atualização em tempo real
+    // (outro professor, outro aparelho) apagaria o que o professor já escolheu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
-
-  // Update discipline when turma changes
-  useEffect(() => {
-    if (turmaId) {
-      // Find disciplines linked to this turma
-      // For now, if vinculos or disciplinas exist:
-      if (disciplinas.length > 0 && !disciplinaId) {
-        setDisciplinaId(disciplinas[0].id);
-      }
-    }
-  }, [turmaId, disciplinas]);
 
   if (!isOpen) return null;
 
-  const turmaAtividades = atividades.filter(a => a.turma_id === turmaId);
+  const isAdmin = currentProfessor?.papel === 'admin';
+  const turmaAtividades = atividades
+    .filter(a => a.turma_id === turmaId)
+    .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
 
-  const handleCriarAnatoHisto1a5 = async () => {
+  // Disciplinas da turma (pelos vínculos); sem vínculo, mostra todas
+  const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));
+  const disciplinaOpcoes = idsVinculados.size > 0 ? disciplinas.filter(d => idsVinculados.has(d.id)) : disciplinas;
+  const discEfetiva = disciplinaOpcoes.some(d => d.id === disciplinaId) ? disciplinaId : disciplinaOpcoes[0]?.id ?? '';
+
+  const temasOrdenados = [...temasAula].sort((a, b) => a.titulo.localeCompare(b.titulo));
+  const temaAtual = (categoria === 'teorica' ? tituloTeorica : tema).trim();
+  const temaJaSalvo = temasAula.some(t => t.titulo.trim().toLowerCase() === temaAtual.toLowerCase());
+
+  const setTemaAtual = (v: string) => (categoria === 'teorica' ? setTituloTeorica(v) : setTema(v));
+
+  const salvarTema = async () => {
+    if (!temaAtual) return setError('Digite o tema antes de cadastrar o título.');
     try {
       setError(null);
-      const batch = [
-        { turma_id: turmaId, disciplina_id: disciplinaId || disciplinas[0]?.id, nome: 'Anato/Histo 1', subtipo: 'Módulo 1', ordem: 1, peso: 1, nota_maxima: 10 },
-        { turma_id: turmaId, disciplina_id: disciplinaId || disciplinas[0]?.id, nome: 'Anato/Histo 2', subtipo: 'Módulo 2', ordem: 2, peso: 1, nota_maxima: 10 },
-        { turma_id: turmaId, disciplina_id: disciplinaId || disciplinas[0]?.id, nome: 'Anato/Histo 3', subtipo: 'Módulo 3', ordem: 3, peso: 1, nota_maxima: 10 },
-        { turma_id: turmaId, disciplina_id: disciplinaId || disciplinas[0]?.id, nome: 'Anato/Histo 4', subtipo: 'Módulo 4', ordem: 4, peso: 1, nota_maxima: 10 },
-        { turma_id: turmaId, disciplina_id: disciplinaId || disciplinas[0]?.id, nome: 'Anato/Histo 5', subtipo: 'Módulo 5', ordem: 5, peso: 1, nota_maxima: 10 },
-      ];
-      for (const item of batch) {
-        // Avoid duplicate by checking existing
-        const exists = turmaAtividades.some(a => a.nome === item.nome);
-        if (!exists) {
-          await dbOps.criarAtividade(item);
-        }
-      }
-      alert('Atividades Anato/Histo 1 a 5 criadas com sucesso!');
+      await dbOps.criarTema(temaAtual, currentProfessor?.id);
     } catch (err: any) {
-      console.error('Erro ao criar atividades:', err);
-      setError(err.message || 'Erro ao criar atividades em lote.');
+      setError(err.code === '23505' ? 'Esse título já está cadastrado.' : err.message || 'Erro ao cadastrar o título.');
     }
   };
 
-  const handleAdicionarTituloSalvo = () => {
-    if (!novoTituloInput.trim()) return;
-    if (!titulosSalvos.includes(novoTituloInput.trim())) {
-      const updated = [...titulosSalvos, novoTituloInput.trim()];
-      setTitulosSalvos(updated);
-      localStorage.setItem('bmf4_titulos_teorica', JSON.stringify(updated));
+  const limparTemas = async () => {
+    if (temasAula.length === 0) return;
+    if (!window.confirm(`Excluir os ${temasAula.length} títulos de aula cadastrados? Isso vale para todos os professores.`)) return;
+    try {
+      setError(null);
+      await dbOps.limparTemas();
+    } catch (err: any) {
+      setError(err.message || 'Erro ao limpar os títulos.');
     }
-    setTituloTeorica(novoTituloInput.trim());
-    setNovoTituloInput('');
-    setShowNovoTitulo(false);
   };
 
-  const handleExcluirTitulos = () => {
-    if (window.confirm('Deseja limpar todos os títulos salvos de aulas teóricas?')) {
-      setTitulosSalvos([]);
-      localStorage.removeItem('bmf4_titulos_teorica');
-      setTituloTeorica('');
+  const criarAtividadesPadrao = async () => {
+    if (!turmaId || !discEfetiva) return setError('Escolha a turma e a disciplina antes.');
+    try {
+      setCriandoAtividades(true);
+      setError(null);
+      await dbOps.criarAtividadesPadrao(turmaId, discEfetiva, turmaAtividades.map(a => a.nome));
+    } catch (err: any) {
+      setError(err.message || 'Erro ao criar as atividades.');
+    } finally {
+      setCriandoAtividades(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!turmaId || !professorId || !disciplinaId) {
-      setError('Preencha Professor, Turma e Disciplina obrigatoriamente.');
+    if (!turmaId || !professorId || !discEfetiva) {
+      setError(disciplinaOpcoes.length === 0 ? 'Cadastre uma disciplina em Docentes > Turmas antes de abrir a chamada.' : 'Preencha todos os campos obrigatórios (*).');
       return;
     }
-    if (disciplinas.length === 0) {
-      setError('Cadastre uma disciplina em Docentes > Turmas para poder abrir chamadas.');
+    if (!dataAula) {
+      setError('Informe a data da aula.');
       return;
     }
     if (categoria === 'teorica' && !tituloTeorica.trim()) {
-      setError('O Tema / Título da aula teórica é obrigatório.');
+      setError('O título ou tema da aula teórica é obrigatório.');
       return;
     }
     if (categoria === 'pratica' && subtipo === 'atividade_pratica' && !atividadeId) {
-      setError('Selecione uma atividade prática avaliativa.');
+      setError('Selecione uma atividade prática ou cadastre em Ajustes.');
       return;
     }
 
@@ -170,17 +169,20 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError(null);
       await onAbrirAula({
         turma_id: turmaId,
-        disciplina_id: disciplinaId,
+        disciplina_id: discEfetiva,
         professor_id: professorId,
         categoria,
         subtipo: categoria === 'pratica' ? subtipo : undefined,
         atividade_id: categoria === 'pratica' && subtipo === 'atividade_pratica' ? atividadeId : undefined,
         laboratorio: categoria === 'pratica' ? laboratorio : undefined,
-        titulo: categoria === 'teorica' ? tituloTeorica : (subtipo === 'regular' ? 'Aula Prática Regular' : atividades.find(a => a.id === atividadeId)?.nome),
+        titulo:
+          categoria === 'teorica'
+            ? tituloTeorica.trim()
+            : tema.trim() || (subtipo === 'regular' ? 'Aula Prática Regular' : undefined),
         data_aula: dataAula,
-        hora_inicio: horaInicio || undefined,
-        hora_fim: horaFim || undefined,
-        observacoes: observacoes || undefined,
+        hora_inicio: horaInicio || null,
+        hora_fim: horaFim || null,
+        observacoes: observacoes.trim() || null,
         qr_intervalo_seg: intervalo,
       });
       onClose();
@@ -194,7 +196,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl text-[#E6EDF7]">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl text-[#E6EDF7]">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-3">
@@ -203,7 +205,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-bold">Identificar Tipo de Aula para o Telão</h2>
-              <p className="text-xs text-[#8CA0BD]">Siga os passos abaixo para configurar e abrir a chamada</p>
+              <p className="text-xs text-[#8CA0BD]">Defina o Tipo de Aula e Tema antes de projetar o QR Code</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 text-[#8CA0BD] hover:text-white transition-colors">
@@ -214,15 +216,15 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} id="formAbrirAula" className="p-6 space-y-6 overflow-y-auto flex-1">
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs flex items-center gap-2">
-              <span>{error}</span>
+            <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs">
+              {error}
             </div>
           )}
 
-          {/* 1. Professor responsável */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-              1. Professor Responsável
+          {/* 1. Professor */}
+          <div>
+            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+              1. Professor / Docente Responsável *
             </label>
             <select
               value={professorId}
@@ -237,9 +239,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
           </div>
 
           {/* 2. Turma */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-              2. Turma de Medicina BMF4
+          <div>
+            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+              2. Turma de Medicina BMF4 *
             </label>
             <select
               value={turmaId}
@@ -247,23 +249,23 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
               className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
             >
               {turmas.map(t => (
-                <option key={t.id} value={t.id}>{t.nome} - {t.semestre} {t.ativa ? '(Ativa)' : '(Arquivada)'}</option>
+                <option key={t.id} value={t.id}>{t.nome} - {t.semestre}</option>
               ))}
             </select>
           </div>
 
-          {/* 3. Categoria */}
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-              3. Categoria de Aula
+          {/* 3. Categoria & Atividade */}
+          <div>
+            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+              3. Categoria e Atividade da Aula *
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 mb-4">
               <button
                 type="button"
                 onClick={() => setCategoria('teorica')}
                 className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all border ${
                   categoria === 'teorica'
-                    ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)] shadow-lg'
+                    ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
                     : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD] hover:text-white'
                 }`}
               >
@@ -274,7 +276,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 onClick={() => setCategoria('pratica')}
                 className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all border ${
                   categoria === 'pratica'
-                    ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)] shadow-lg'
+                    ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
                     : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD] hover:text-white'
                 }`}
               >
@@ -282,8 +284,24 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
               </button>
             </div>
 
-            {categoria === 'pratica' ? (
-              <div className="space-y-3 pt-2">
+            {categoria === 'teorica' ? (
+              <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
+                <div>
+                  <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5">Disciplina</label>
+                  <select
+                    value={discEfetiva}
+                    onChange={(e) => setDisciplinaId(e.target.value)}
+                    className="w-full bg-[#152545] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                  >
+                    {disciplinaOpcoes.map(d => (
+                      <option key={d.id} value={d.id}>{d.nome}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Aula Pratica Regular Card */}
                 <div
                   onClick={() => {
                     setSubtipo('regular');
@@ -296,35 +314,31 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <div className="font-bold text-sm text-white">Aula Prática Regular (1ª & 2ª Aula)</div>
+                    <div className="font-bold text-sm text-white">Aula Prática Regular</div>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] font-semibold">
-                      Padrão
+                      1ª & 2ª Aula
                     </span>
                   </div>
-                  <div className="text-xs text-[#8CA0BD] mt-1">Estudo laboratorial em bancadas e peças anatômicas</div>
+                  <div className="text-xs text-[#8CA0BD] mt-1">Dissecação e estudo de peças anatômicas em bancadas</div>
                 </div>
 
+                {/* Atividades Práticas 2-col Grid */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-medium text-[#8CA0BD]">Atividades Avaliativas da Turma:</span>
-                    {turmaAtividades.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={handleCriarAnatoHisto1a5}
-                        className="text-xs text-[var(--color-primary)] font-bold hover:underline flex items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Criar Anato/Histo 1 a 5</span>
-                      </button>
-                    )}
-                  </div>
-
+                  <div className="text-xs font-medium text-[#8CA0BD] mb-2">Ou selecione uma Atividade Prática Avaliativa:</div>
                   {turmaAtividades.length === 0 ? (
                     <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 rounded-xl text-xs">
-                      Nenhuma atividade cadastrada. Clique no botão acima para inserir automaticamente as 5 atividades de Anato/Histo.
+                      Nenhuma atividade cadastrada para esta turma.
+                      <button
+                        type="button"
+                        onClick={criarAtividadesPadrao}
+                        disabled={criandoAtividades}
+                        className="mt-2 w-full py-2 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold disabled:opacity-50"
+                      >
+                        {criandoAtividades ? 'Criando...' : 'Criar Anato/Histo 1 a 5 para esta turma'}
+                      </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+                    <div className="grid grid-cols-2 gap-2.5 max-h-48 overflow-y-auto pr-1">
                       {turmaAtividades.map(a => {
                         const isSel = subtipo === 'atividade_pratica' && atividadeId === a.id;
                         return (
@@ -340,87 +354,36 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                                 : 'bg-[var(--color-bg-header)] border-white/10 text-white hover:border-white/20'
                             }`}
                           >
-                            <div className="text-xs truncate font-bold">{a.nome}</div>
-                            <div className={`text-[10px] ${isSel ? 'text-[var(--color-bg-app)]/80' : 'text-[#8CA0BD]'}`}>{a.subtitulo || 'Avaliação'}</div>
+                            <div className="text-xs truncate">{a.nome}</div>
+                            <div className={`text-[10px] ${isSel ? 'text-[var(--color-bg-app)]/80' : 'text-[#8CA0BD]'}`}>{a.subtitulo}</div>
                           </div>
                         );
                       })}
                     </div>
                   )}
                 </div>
-              </div>
-            ) : (
-              <div className="space-y-3 pt-2 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-[#8CA0BD]">Tema / Roteiro da Aula Teórica *</label>
-                  {titulosSalvos.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleExcluirTitulos}
-                      className="text-[10px] text-red-400 hover:underline flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Limpar Títulos ({titulosSalvos.length})</span>
-                    </button>
-                  )}
-                </div>
 
-                <div className="flex gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5">Disciplina da Prática</label>
                   <select
-                    value={tituloTeorica}
-                    onChange={(e) => setTituloTeorica(e.target.value)}
-                    className="flex-1 bg-[#152545] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                    value={discEfetiva}
+                    onChange={(e) => setDisciplinaId(e.target.value)}
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
                   >
-                    <option value="">Selecione um tema salvo ou cadastre abaixo...</option>
-                    {titulosSalvos.map((t, idx) => (
-                      <option key={idx} value={t}>{t}</option>
+                    {disciplinaOpcoes.map(d => (
+                      <option key={d.id} value={d.id}>{d.nome}</option>
                     ))}
                   </select>
                 </div>
-
-                {showNovoTitulo ? (
-                  <div className="flex gap-2 pt-1">
-                    <input
-                      type="text"
-                      value={novoTituloInput}
-                      onChange={(e) => setNovoTituloInput(e.target.value)}
-                      placeholder="Novo tema da aula..."
-                      className="flex-1 bg-[#152545] border border-white/10 rounded-xl px-3 py-2 text-sm text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAdicionarTituloSalvo}
-                      className="px-4 py-2 bg-[var(--color-primary)] text-[var(--color-bg-app)] text-xs font-bold rounded-xl"
-                    >
-                      Salvar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowNovoTitulo(false)}
-                      className="px-3 py-2 bg-white/5 text-white text-xs rounded-xl"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowNovoTitulo(true)}
-                    className="text-xs text-[var(--color-primary)] font-bold hover:underline flex items-center gap-1 pt-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ Cadastrar Novo Título</span>
-                  </button>
-                )}
               </div>
             )}
           </div>
 
-          {/* 4. Laboratório (se prática) */}
+          {/* 4. Laboratorio (Only if pratica) */}
           {categoria === 'pratica' && (
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                4. Laboratório / Setor
+            <div>
+              <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                4. Local do Laboratório da Prática *
               </label>
               <div className="grid grid-cols-3 gap-2.5">
                 <div
@@ -430,7 +393,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   }`}
                 >
                   <Heart className="w-5 h-5 mx-auto mb-1 text-amber-400" />
-                  <div className="text-xs font-bold">Anatomia</div>
+                  <div className="text-xs font-bold">Lab. Anatomia</div>
+                  <div className="text-[10px] opacity-75">Bancadas & peças</div>
                 </div>
                 <div
                   onClick={() => setLaboratorio('histologia')}
@@ -439,7 +403,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   }`}
                 >
                   <Microscope className="w-5 h-5 mx-auto mb-1 text-amber-400" />
-                  <div className="text-xs font-bold">Histologia</div>
+                  <div className="text-xs font-bold">Lab. Histologia</div>
+                  <div className="text-[10px] opacity-75">Microscópios & lâminas</div>
                 </div>
                 <div
                   onClick={() => setLaboratorio('integrado')}
@@ -448,87 +413,107 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   }`}
                 >
                   <Layers className="w-5 h-5 mx-auto mb-1 text-amber-400" />
-                  <div className="text-xs font-bold">Anato/Histo</div>
+                  <div className="text-xs font-bold">Anato / Histo</div>
+                  <div className="text-[10px] opacity-75">Integrado nos 2 labs</div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 5. Disciplina */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-              5. Disciplina *
-            </label>
-            {disciplinas.length === 0 ? (
-              <div className="text-xs text-red-400 bg-red-500/10 p-3 rounded-xl border border-red-500/20">
-                Cadastre uma disciplina em Docentes &gt; Turmas para poder abrir chamadas.
-              </div>
-            ) : (
-              <select
-                value={disciplinaId}
-                onChange={(e) => setDisciplinaId(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
-                required
-              >
-                {disciplinas.map(d => (
-                  <option key={d.id} value={d.id}>{d.nome} {d.codigo ? `(${d.codigo})` : ''}</option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {/* 6. Data, Horários e Intervalo */}
+          {/* Data e horário */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1.5">Data da Aula</label>
-              <input
-                type="date"
-                value={dataAula}
-                onChange={(e) => setDataAula(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
-                required
-              />
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                <CalendarDays className="w-3.5 h-3.5" /> Data da Aula
+              </label>
+              <input type="date" value={dataAula} onChange={(e) => setDataAula(e.target.value)} required
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1.5">Início</label>
-              <input
-                type="time"
-                value={horaInicio}
-                onChange={(e) => setHoraInicio(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
-              />
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                <Clock className="w-3.5 h-3.5" /> Início
+              </label>
+              <input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)}
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1.5">Término</label>
-              <input
-                type="time"
-                value={horaFim}
-                onChange={(e) => setHoraFim(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
-              />
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                <Clock className="w-3.5 h-3.5" /> Término
+              </label>
+              <input type="time" value={horaFim} onChange={(e) => setHoraFim(e.target.value)}
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
             </div>
           </div>
 
+          {/* Tema / Roteiro */}
           <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1.5">
-              Intervalo de Rotação do QR Code
+            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+              Tema / Roteiro da Aula {categoria === 'teorica' ? '*' : '(opcional)'}
+            </label>
+            <div className="flex items-center gap-4 mb-2 text-xs">
+              <button type="button" onClick={salvarTema} disabled={!temaAtual || temaJaSalvo}
+                className="flex items-center gap-1 text-[var(--color-primary)] font-semibold disabled:opacity-40">
+                <Plus className="w-3.5 h-3.5" /> Cadastrar Título
+              </button>
+              <button type="button" onClick={limparTemas} disabled={temasAula.length === 0}
+                className="flex items-center gap-1 text-red-400 font-semibold disabled:opacity-40">
+                <Trash2 className="w-3.5 h-3.5" /> Excluir / Limpar ({temasAula.length})
+              </button>
+            </div>
+            {temasOrdenados.length > 0 && (
+              <select
+                value=""
+                onChange={(e) => e.target.value && setTemaAtual(e.target.value)}
+                className="w-full mb-2 bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+              >
+                <option value="">Escolher um título cadastrado...</option>
+                {temasOrdenados.map(t => <option key={t.id} value={t.titulo}>{t.titulo}</option>)}
+              </select>
+            )}
+            <input
+              type="text"
+              value={categoria === 'teorica' ? tituloTeorica : tema}
+              onChange={(e) => setTemaAtual(e.target.value)}
+              placeholder="Ex: Anatomia Topográfica & Dissecação"
+              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
+            />
+          </div>
+
+          {/* Observações */}
+          <div>
+            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+              Observações / Biossegurança (opcional)
+            </label>
+            <textarea
+              rows={2}
+              value={observacoes}
+              onChange={(e) => setObservacoes(e.target.value)}
+              placeholder="Orientações de biossegurança, materiais ou avisos para a aula"
+              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
+            />
+          </div>
+
+          {/* QR Interval */}
+          <div>
+            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+              Intervalo de Rotação do QR Code Dinâmico
             </label>
             <select
               value={intervalo}
               onChange={(e) => setIntervalo(Number(e.target.value))}
-              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white"
+              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
             >
               <option value={15}>15 segundos (Alta segurança)</option>
               <option value={30}>30 segundos</option>
               <option value={60}>60 segundos (Padrão)</option>
-              <option value={120}>120 segundos (2 min)</option>
-              <option value={300}>300 segundos (5 min)</option>
-              <option value={600}>600 segundos (10 min)</option>
+              <option value={120}>120 segundos (2 minutos)</option>
+              <option value={300}>300 segundos (5 minutos)</option>
+              <option value={600}>600 segundos (10 minutos)</option>
             </select>
           </div>
         </form>
 
-        {/* Footer */}
+        {/* Footer fixed */}
         <div className="p-6 border-t border-white/10 bg-[var(--color-bg-header)] rounded-b-3xl shrink-0 flex gap-3">
           <button
             type="button"
@@ -544,7 +529,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
             className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold shadow-lg hover:opacity-95 transition-opacity text-sm flex items-center justify-center gap-2"
           >
             <Tv className="w-4 h-4" />
-            {loading ? 'Iniciando...' : 'Iniciar Chamada e Abrir Telão'}
+            {loading ? 'Abrindo...' : 'Iniciar Chamada e Abrir Telão'}
           </button>
         </div>
       </div>

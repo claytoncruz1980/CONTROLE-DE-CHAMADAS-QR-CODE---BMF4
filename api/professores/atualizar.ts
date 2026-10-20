@@ -1,5 +1,7 @@
 import { requireAdmin } from '../_lib/requireAdmin';
 
+// Atualiza nome, e-mail, papel, ativo e (opcionalmente) o PIN de um professor.
+// O e-mail precisa mudar também no Auth, porque o login usa o e-mail do Auth.
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -8,81 +10,68 @@ export default async function handler(req: any, res: any) {
   const auth = await requireAdmin(req, res);
   if (!auth) return;
 
-  const { adminClient, user: adminUser } = auth;
-  const { id, nome, email, pin, papel, ativo } = req.body;
+  const { adminClient } = auth;
+  const { id, nome, email, papel, ativo, pin } = req.body || {};
 
   if (!id) {
-    return res.status(400).json({ error: 'ID do professor é obrigatório.' });
+    return res.status(400).json({ error: 'ID do professor não informado.' });
+  }
+  if (pin !== undefined && pin !== null && pin !== '' && !/^\d{6}$/.test(pin)) {
+    return res.status(400).json({ error: 'O PIN deve ter exatamente 6 dígitos numéricos.' });
+  }
+  if (papel !== undefined && !['admin', 'professor'].includes(papel)) {
+    return res.status(400).json({ error: 'Papel inválido.' });
   }
 
-  // Check if target professor exists
-  const { data: targetProf, error: fetchError } = await adminClient
+  const { data: atual, error: atualError } = await adminClient
     .from('professores')
-    .select('*')
+    .select('id, papel, ativo')
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
-  if (fetchError || !targetProf) {
-    return res.status(404).json({ error: 'Professor não encontrado.' });
-  }
+  if (atualError) return res.status(500).json({ error: atualError.message });
+  if (!atual) return res.status(404).json({ error: 'Professor não encontrado.' });
 
-  // Prevent self-demotion or self-deactivation if target is the user themselves and they are the only admin
-  if (id === adminUser.id) {
-    if (papel && papel !== 'admin') {
-      return res.status(400).json({ error: 'Você não pode rebaixar seu próprio papel de administrador.' });
-    }
-    if (ativo === false) {
-      return res.status(400).json({ error: 'Você não pode desativar seu próprio acesso.' });
-    }
-  }
-
-  // If deactivating or demoting, ensure at least one active admin remains
-  if ((ativo === false && targetProf.ativo) || (papel && papel !== 'admin' && targetProf.papel === 'admin')) {
+  // Nunca deixar o sistema sem administrador ativo
+  const virariaNaoAdmin = atual.papel === 'admin' && atual.ativo && (papel === 'professor' || ativo === false);
+  if (virariaNaoAdmin) {
     const { data: admins } = await adminClient
       .from('professores')
       .select('id')
       .eq('papel', 'admin')
       .eq('ativo', true);
-
-    if (admins && admins.length === 1 && admins[0].id === id) {
-      return res.status(400).json({ error: 'Não é possível desativar ou rebaixar o único administrador ativo do sistema.' });
+    if (!admins || admins.filter((a: any) => a.id !== id).length === 0) {
+      return res.status(400).json({ error: 'Não é possível rebaixar ou desativar o único administrador ativo.' });
     }
   }
 
-  const updateData: any = {};
-  if (nome !== undefined) updateData.nome = nome;
-  if (email !== undefined) updateData.email = email.trim().toLowerCase();
-  if (papel !== undefined) updateData.papel = papel;
-  if (ativo !== undefined) updateData.ativo = ativo;
+  const emailClean = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
 
-  // Update Auth user if email or pin changed
-  const authUpdates: any = {};
-  if (email !== undefined) {
-    authUpdates.email = email.trim().toLowerCase();
-    authUpdates.email_confirm = true;
+  // 1) Auth (e-mail / PIN)
+  const authUpdate: any = {};
+  if (emailClean) {
+    authUpdate.email = emailClean;
+    authUpdate.email_confirm = true;
   }
-  if (pin !== undefined) {
-    if (!/^\d{6}$/.test(pin)) {
-      return res.status(400).json({ error: 'O PIN deve ter exatamente 6 dígitos numéricos.' });
-    }
-    authUpdates.password = pin;
-  }
-
-  if (Object.keys(authUpdates).length > 0) {
-    const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdates);
+  if (pin) authUpdate.password = pin;
+  if (Object.keys(authUpdate).length > 0) {
+    const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdate);
     if (authError) {
-      return res.status(400).json({ error: authError.message || 'Erro ao atualizar dados de autenticação' });
+      return res.status(400).json({ error: authError.message });
     }
   }
 
-  if (Object.keys(updateData).length > 0) {
-    const { error: updateError } = await adminClient
-      .from('professores')
-      .update(updateData)
-      .eq('id', id);
+  // 2) Tabela professores
+  const rowUpdate: any = {};
+  if (typeof nome === 'string' && nome.trim()) rowUpdate.nome = nome.trim();
+  if (emailClean) rowUpdate.email = emailClean;
+  if (papel) rowUpdate.papel = papel;
+  if (typeof ativo === 'boolean') rowUpdate.ativo = ativo;
 
-    if (updateError) {
-      return res.status(400).json({ error: updateError.message || 'Erro ao atualizar tabela professores' });
+  if (Object.keys(rowUpdate).length > 0) {
+    const { error: rowError } = await adminClient.from('professores').update(rowUpdate).eq('id', id);
+    if (rowError) {
+      return res.status(400).json({ error: rowError.message });
     }
   }
 

@@ -41,6 +41,7 @@ export interface Aluno {
   nome: string;
   email?: string;
   curso?: string;
+  observacoes?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -83,10 +84,14 @@ export interface Chamada {
   laboratorio?: LaboratorioChamada;
   titulo?: string;
   data_aula: string;
+  hora_inicio?: string | null;
+  hora_fim?: string | null;
+  observacoes?: string | null;
   status: StatusChamada;
   qr_intervalo_seg: number;
   qr_secret: string;
   telao_key: string;
+  codigo?: string | null;
   encerrada_em?: string;
   created_at: string;
   updated_at: string;
@@ -126,4 +131,11 @@ export interface Atestado {
   analisado_por?: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface TemaAula {
+  id: string;
+  titulo: string;
+  created_by?: string | null;
+  created_at: string;
 }

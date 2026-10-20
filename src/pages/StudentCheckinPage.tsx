@@ -3,11 +3,15 @@ import { supabase } from '../lib/supabase';
 import { Shield, CheckCircle, AlertTriangle, User } from 'lucide-react';
 
 interface StudentCheckinPageProps {
-  token: string;
+  /** Sem token = modo "digitar código da aula + senha" */
+  token?: string;
 }
 
 export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token }) => {
   const [ra, setRa] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [pin, setPin] = useState('');
+  const modoCodigo = !token;
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -28,40 +32,37 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
       setErrorMsg('Digite seu RA (Matrícula).');
       return;
     }
+    if (modoCodigo && (!codigo.trim() || !/^\d{6}$/.test(pin.replace(/\s/g, '')))) {
+      setErrorMsg('Digite o código da aula e a senha de 6 números que aparecem no telão.');
+      return;
+    }
     try {
       setLoading(true);
       setErrorMsg(null);
       setSuccessMsg(null);
 
-      const { data, error } = await supabase.rpc('registrar_presenca_qr', {
-        p_token: token,
-        p_ra: ra.trim(),
-        p_device_id: deviceId,
-      });
+      const { data, error } = modoCodigo
+        ? await supabase.rpc('registrar_presenca_codigo', {
+            p_codigo: codigo.trim().toUpperCase(),
+            p_pin: pin.replace(/\s/g, ''),
+            p_ra: ra.trim(),
+            p_device_id: deviceId,
+          })
+        : await supabase.rpc('registrar_presenca_qr', {
+            p_token: token,
+            p_ra: ra.trim(),
+            p_device_id: deviceId,
+          });
 
       if (error) throw error;
       if (!data?.ok) {
         throw new Error(data?.mensagem || 'Erro ao registrar presença.');
       }
 
-      // Rule 3.6: Show only first name on confirmation
-      const nomeCompleto = data.nome_aluno || 'Estudante';
-      const primeiroNome = nomeCompleto.split(' ')[0];
-
-      setSuccessMsg(`Presença registrada, ${primeiroNome}! Você já pode fechar esta página.`);
+      setSuccessMsg(`Presença registrada, ${data.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
     } catch (err: any) {
       console.error('Erro no check-in:', err);
-      let mensagem = err.message || 'Erro ao registrar presença.';
-      if (mensagem.includes('expirado') || mensagem.includes('Token')) {
-        mensagem = 'QR Code expirado ou inválido. Aguarde a rotação do telão.';
-      } else if (mensagem.includes('não encontrado')) {
-        mensagem = 'RA não encontrado ou aluno fora desta turma.';
-      } else if (mensagem.includes('encerrada')) {
-        mensagem = 'Esta chamada já foi encerrada.';
-      } else if (mensagem.includes('device') || mensagem.includes('dispositivo')) {
-        mensagem = 'Este celular já foi utilizado para registrar presença de outro aluno.';
-      }
-      setErrorMsg(mensagem);
+      setErrorMsg(err.message || 'Erro ao registrar presença. Verifique o RA ou se o QR expirou.');
     } finally {
       setLoading(false);
     }
@@ -78,7 +79,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
             REGISTRO DE PRESENÇA • BMF4
           </span>
           <h1 className="text-2xl font-bold tracking-tight">Medicina Uninove</h1>
-          <p className="text-xs text-[#8CA0BD] mt-1">Informe seu RA para confirmar a presença nesta aula.</p>
+          <p className="text-xs text-[#8CA0BD] mt-1">{modoCodigo ? 'Digite o código e a senha do telão e o seu RA.' : 'Informe seu RA para confirmar a presença nesta aula.'}</p>
         </div>
 
         {successMsg && (
@@ -97,6 +98,36 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
 
         {!successMsg && (
           <form onSubmit={handleCheckin} className="space-y-4 text-left">
+            {modoCodigo && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5 uppercase tracking-wider">Código da aula</label>
+                  <input
+                    type="text"
+                    value={codigo}
+                    onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+                    placeholder="BMF-XXXXX"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm font-mono tracking-wider text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5 uppercase tracking-wider">Senha (6 números do telão)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/[^\d\s]/g, '').slice(0, 7))}
+                    placeholder="000 000"
+                    autoComplete="off"
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm font-mono tracking-[0.2em] text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)]"
+                    required
+                  />
+                </div>
+              </>
+            )}
             <div>
               <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5 uppercase tracking-wider">Número de Matrícula (RA)</label>
               <div className="relative">
@@ -105,8 +136,8 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
                   type="text"
                   value={ra}
                   onChange={(e) => setRa(e.target.value)}
-                  placeholder="Ex: MED-20263872"
-                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)] font-mono"
+                  placeholder="Ex: 20261023"
+                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)]"
                   required
                 />
               </div>

@@ -198,6 +198,7 @@ begin
     v_chamada_id := v_parts[1]::uuid;
     v_periodo := v_parts[2];
     v_janela := v_parts[3]::bigint;
+    v_hash := v_parts[4];
   exception when others then
     return json_build_object('ok', false, 'mensagem', 'QR Code inválido ou malformado.');
   end;
@@ -246,22 +247,24 @@ begin
     v_periodos := array[v_periodo];
   end if;
 
-  foreach v_p in array v_periodos
-  loop
-    -- Check if already present
-    select status into v_existing_status from public.presencas
-    where chamada_id = v_chamada_id and aluno_id = v_aluno.id and periodo = v_p;
+  begin
+    foreach v_p in array v_periodos
+    loop
+      select status into v_existing_status from public.presencas
+      where chamada_id = v_chamada_id and aluno_id = v_aluno.id and periodo = v_p;
 
-    if found and v_existing_status = 'presente' then
-      -- already present
-      continue;
-    end if;
+      if found and v_existing_status = 'presente' then
+        continue;
+      end if;
 
-    insert into public.presencas (chamada_id, aluno_id, periodo, status, origem, device_id)
-    values (v_chamada_id, v_aluno.id, v_p, 'presente', 'qr_dinamico', p_device_id)
-    on conflict (chamada_id, aluno_id, periodo)
-    do update set status = 'presente', origem = 'qr_dinamico', device_id = coalesce(excluded.device_id, public.presencas.device_id), updated_at = now();
-  end loop;
+      insert into public.presencas (chamada_id, aluno_id, periodo, status, origem, device_id)
+      values (v_chamada_id, v_aluno.id, v_p, 'presente', 'qr_dinamico', p_device_id)
+      on conflict (chamada_id, aluno_id, periodo)
+      do update set status = 'presente', origem = 'qr_dinamico', device_id = coalesce(excluded.device_id, public.presencas.device_id), updated_at = now();
+    end loop;
+  exception when unique_violation then
+    return json_build_object('ok', false, 'mensagem', 'Este celular já registrou a presença de outro aluno nesta aula.');
+  end;
 
   v_primeiro_nome := split_part(v_aluno.nome, ' ', 1);
 
