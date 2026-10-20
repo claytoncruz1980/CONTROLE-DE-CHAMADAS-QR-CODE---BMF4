@@ -48,7 +48,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
       setError(null);
       const { error: authError } = await supabase.auth.signInWithPassword({
         email: emailToUse.trim().toLowerCase(),
-        password: pin,
+        password: pin.trim(),
       });
       if (authError) throw authError;
       onLoginSuccess();

@@ -24,7 +24,13 @@ export async function chamarApiAdmin(rota: string, corpo: any) {
     /* resposta sem corpo */
   }
   if (!res.ok) {
-    throw new Error(json?.error || `Erro ${res.status} ao falar com o servidor.`);
+    let errorMessage = `Erro ${res.status} ao falar com o servidor.`;
+    if (json) {
+      if (typeof json === 'string') errorMessage = json;
+      else if (json.error) errorMessage = json.error;
+      else if (json.message) errorMessage = json.message;
+    }
+    throw new Error(errorMessage);
   }
   return json;
 }
