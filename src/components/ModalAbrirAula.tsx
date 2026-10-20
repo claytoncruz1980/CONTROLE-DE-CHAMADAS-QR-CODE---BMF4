@@ -503,7 +503,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
               onChange={(e) => setIntervalo(Number(e.target.value))}
               className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
             >
-              <option value={15}>15 segundos (Alta segurança)</option>
+              <option value={12}>12 segundos (Altíssima segurança)</option>
+              <option value={15}>15 segundos</option>
               <option value={30}>30 segundos</option>
               <option value={60}>60 segundos (Padrão)</option>
               <option value={120}>120 segundos (2 minutos)</option>

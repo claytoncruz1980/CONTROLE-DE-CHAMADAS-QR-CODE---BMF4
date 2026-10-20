@@ -34,6 +34,29 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 }) => {
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [copied, setCopied] = useState(false);
+  const [isConnected, setIsConnected] = useState(true);
+
+  useEffect(() => {
+    const channel = supabase.channel('telao-connection-status');
+    channel.subscribe((status: string) => {
+      if (status === 'SUBSCRIBED') {
+        setIsConnected(true);
+      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        setIsConnected(false);
+      }
+    });
+
+    const handleOnline = () => setIsConnected(true);
+    const handleOffline = () => setIsConnected(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      supabase.removeChannel(channel);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const turmaChamadas = chamadas.filter(c => c.status === 'aberta');
   const activeChamada = chamadas.find(c => c.id === chamadaId) || turmaChamadas[0];
@@ -156,6 +179,14 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           </button>
           <div className="text-xs font-bold text-white">
             {turmaObj?.nome} • {discObj?.nome}
+          </div>
+          <div className={`hidden md:flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold border ${
+            isConnected
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-400 animate-pulse'
+          }`}>
+            <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            <span>{isConnected ? 'Conectado ao vivo' : 'A reconectar...'}</span>
           </div>
         </div>
 
