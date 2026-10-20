@@ -285,6 +285,27 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
     }
   }, [turmas, selectedTurmaId]);
 
+  // Inactivity timeout (30 minutes = 1800000ms)
+  useEffect(() => {
+    let timeoutId: NodeJS.Timeout;
+    const resetTimer = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        onLogout();
+        alert('Sessão encerrada por inatividade (30 minutos).');
+      }, 30 * 60 * 1000);
+    };
+
+    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
+    events.forEach(e => window.addEventListener(e, resetTimer));
+    resetTimer();
+
+    return () => {
+      clearTimeout(timeoutId);
+      events.forEach(e => window.removeEventListener(e, resetTimer));
+    };
+  }, [onLogout]);
+
   const handleAbrirAula = async (payload: any) => {
     const novaChamada = await dbOps.criarChamada(payload);
     if (novaChamada?.id) {
@@ -295,6 +316,12 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] font-sans antialiased flex flex-col">
+      {connectionStatus !== 'synced' && (
+        <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-center text-xs font-bold sticky top-0 z-50 flex items-center justify-center gap-2 shadow-md">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+          <span>{connectionStatus === 'disconnected' ? 'Sem conexão com a internet. Verifique sua rede.' : 'A reconectar com o servidor...'}</span>
+        </div>
+      )}
       <Header
         currentProfessor={currentProfessor}
         turmas={turmas}

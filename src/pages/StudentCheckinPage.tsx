@@ -100,10 +100,13 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
         ) {
           throw new Error('Sua presença já foi registrada para esta aula!');
         }
+        if (msg.toLowerCase().includes('expir') || msg.toLowerCase().includes('invalido') || msg.toLowerCase().includes('token') || msg.toLowerCase().includes('codigo')) {
+          throw new Error('Código expirado, tente novamente.');
+        }
         throw new Error(msg || 'Erro ao registrar presença.');
       }
 
-      setSuccessMsg(`Presença registrada, ${resData.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
+      setSuccessMsg(`Presença confirmada, ${resData.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
     } catch (err: any) {
       console.error('Erro no check-in:', err);
       const errMsg = err?.message || '';
@@ -117,6 +120,13 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
         errMsg.includes('23505')
       ) {
         setErrorMsg('Sua presença já foi registrada para esta aula!');
+      } else if (
+        errMsg.toLowerCase().includes('expir') ||
+        errMsg.toLowerCase().includes('invalido') ||
+        errMsg.toLowerCase().includes('token') ||
+        errMsg.toLowerCase().includes('codigo')
+      ) {
+        setErrorMsg('Código expirado, tente novamente.');
       } else {
         setErrorMsg(errMsg || 'Erro ao registrar presença. Verifique o RA ou se o QR expirou.');
       }
