@@ -24,7 +24,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
 
   const handleCheckin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ra) {
+    if (!ra.trim()) {
       setErrorMsg('Digite seu RA (Matrícula).');
       return;
     }
@@ -44,10 +44,24 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
         throw new Error(data?.mensagem || 'Erro ao registrar presença.');
       }
 
-      setSuccessMsg(`Presença registrada, ${data.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
+      // Rule 3.6: Show only first name on confirmation
+      const nomeCompleto = data.nome_aluno || 'Estudante';
+      const primeiroNome = nomeCompleto.split(' ')[0];
+
+      setSuccessMsg(`Presença registrada, ${primeiroNome}! Você já pode fechar esta página.`);
     } catch (err: any) {
       console.error('Erro no check-in:', err);
-      setErrorMsg(err.message || 'Erro ao registrar presença. Verifique o RA ou se o QR expirou.');
+      let mensagem = err.message || 'Erro ao registrar presença.';
+      if (mensagem.includes('expirado') || mensagem.includes('Token')) {
+        mensagem = 'QR Code expirado ou inválido. Aguarde a rotação do telão.';
+      } else if (mensagem.includes('não encontrado')) {
+        mensagem = 'RA não encontrado ou aluno fora desta turma.';
+      } else if (mensagem.includes('encerrada')) {
+        mensagem = 'Esta chamada já foi encerrada.';
+      } else if (mensagem.includes('device') || mensagem.includes('dispositivo')) {
+        mensagem = 'Este celular já foi utilizado para registrar presença de outro aluno.';
+      }
+      setErrorMsg(mensagem);
     } finally {
       setLoading(false);
     }
@@ -91,8 +105,8 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
                   type="text"
                   value={ra}
                   onChange={(e) => setRa(e.target.value)}
-                  placeholder="Ex: 20261023"
-                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)]"
+                  placeholder="Ex: MED-20263872"
+                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)] font-mono"
                   required
                 />
               </div>

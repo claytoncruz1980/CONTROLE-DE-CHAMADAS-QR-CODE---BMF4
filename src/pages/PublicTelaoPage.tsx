@@ -15,6 +15,7 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [networkError, setNetworkError] = useState(false);
+  const [keyError, setKeyError] = useState(false);
 
   const fetchState = async () => {
     try {
@@ -24,6 +25,10 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
         p_periodo: periodo,
       });
       if (err) throw err;
+      if (!data || data.error === 'Chave de telão inválida') {
+        setKeyError(true);
+        return;
+      }
       setState(data);
       setLastState(data);
       if (data && data.token && data.status === 'aberta') {
@@ -57,6 +62,20 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
     }
   };
 
+  if (keyError) {
+    return (
+      <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[var(--color-surface)] border border-red-500/30 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-16 h-16 bg-red-500/10 text-red-400 rounded-full flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-bold">Link Inválido</h1>
+          <p className="text-sm text-[#8CA0BD]">A chave de acesso ao telão (k) está incorreta ou expirada.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (loading && !state) {
     return (
       <div className="min-h-screen bg-[var(--color-bg-app)] text-white flex items-center justify-center">
@@ -75,7 +94,7 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
             <Lock className="w-8 h-8" />
           </div>
           <h1 className="text-xl font-bold">Chamada Encerrada</h1>
-          <p className="text-sm text-[#8CA0BD]">Esta chamada foi encerrada pelo docente ou não está mais disponível.</p>
+          <p className="text-sm text-[#8CA0BD]">Esta chamada foi encerrada pelo docente ou não está mais disponível para registro de presença.</p>
         </div>
       </div>
     );
@@ -92,7 +111,7 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
           </div>
           <div>
             <div className="text-base font-bold">{currentState.turma_nome} • {currentState.disciplina_nome}</div>
-            <div className="text-sm text-[var(--color-primary)] font-semibold">{currentState.titulo}</div>
+            <div className="text-sm text-[var(--color-primary)] font-semibold">{currentState.titulo || 'Aula'}</div>
           </div>
         </div>
 
@@ -135,8 +154,8 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl w-full my-auto items-center">
-        {/* QR Card (Giant) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl w-full my-auto items-stretch">
+        {/* Giant QR Card */}
         <div className="lg:col-span-2 bg-[var(--color-surface)] border-2 border-[var(--color-primary)] rounded-3xl p-8 shadow-2xl text-center space-y-6 flex flex-col items-center justify-center">
           <div className="inline-block px-4 py-1.5 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] font-bold text-sm uppercase tracking-wider">
             {periodo.toUpperCase()} AULA • AO VIVO
@@ -161,8 +180,8 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
           </div>
         </div>
 
-        {/* Counter and Live List */}
-        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-2xl space-y-5 h-full flex flex-col justify-between">
+        {/* Counter & First Names Live List */}
+        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-2xl space-y-5 flex flex-col justify-between">
           <div>
             <div className="text-xs uppercase font-semibold text-[#8CA0BD] tracking-wider mb-2">Presenças Confirmadas</div>
             <div className="text-3xl font-extrabold text-[var(--color-primary)] font-mono">
@@ -174,13 +193,21 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
           </div>
 
           <div className="flex-1 space-y-2 mt-4">
-            <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider">Últimos Check-ins</div>
+            <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider">Últimos Alunos (Primeiro Nome)</div>
             <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
-              {/* Live list placeholder or updates */}
-              <div className="bg-[var(--color-bg-header)] p-3 rounded-xl border border-white/5 text-xs flex items-center justify-between">
-                <span className="font-medium text-white">Sistema Anti-Fraude Ativo</span>
-                <CheckCircle className="w-4 h-4 text-emerald-400" />
-              </div>
+              {currentState.alunos_recentes && currentState.alunos_recentes.length > 0 ? (
+                currentState.alunos_recentes.map((nomeCompleto: string, idx: number) => {
+                  const primeiroNome = nomeCompleto.split(' ')[0];
+                  return (
+                    <div key={idx} className="bg-[var(--color-bg-header)] p-3 rounded-xl border border-white/5 text-xs flex items-center justify-between">
+                      <span className="font-medium text-white">{primeiroNome}</span>
+                      <CheckCircle className="w-4 h-4 text-emerald-400" />
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="text-xs text-[#8CA0BD] text-center py-6">Aguardando check-ins...</div>
+              )}
             </div>
           </div>
 
@@ -188,10 +215,6 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
             BMF4 • UNINOVE Medicina
           </div>
         </div>
-      </div>
-
-      <div className="text-center text-xs text-[#8CA0BD] pt-4">
-        Sistema Anti-Fraude com Rotação Criptografada BMF4 • Presenças sincronizadas em tempo real
       </div>
     </div>
   );

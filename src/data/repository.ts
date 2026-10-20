@@ -1,19 +1,28 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   Professor, Disciplina, Turma, Aluno, TurmaAluno, Vinculo,
   Atividade, Chamada, Presenca, Nota, Atestado
 } from '../types/db';
 
-// Helper to fetch all rows beyond 1000 limit via pagination
-async function fetchAllRows(table: string, filterColumn?: string, filterValue?: any) {
+// Helper to fetch all rows beyond 1000 limit via pagination with fixed ORDER BY
+async function fetchAllRows(table: string, primaryKey: string = 'id', filterColumn?: string, filterValue?: any) {
   let allData: any[] = [];
   let from = 0;
   const limit = 1000;
   let hasMore = true;
 
   while (hasMore) {
-    let query = supabase.from(table).select('*').range(from, from + limit - 1);
+    let query = supabase.from(table).select('*');
+    
+    if (primaryKey === 'turma_id') {
+      query = query.order('turma_id', { ascending: true }).order('aluno_id', { ascending: true });
+    } else {
+      query = query.order(primaryKey, { ascending: true });
+    }
+
+    query = query.range(from, from + limit - 1);
+
     if (filterColumn && filterValue !== undefined) {
       query = query.eq(filterColumn, filterValue);
     }
@@ -33,29 +42,36 @@ async function fetchAllRows(table: string, filterColumn?: string, filterValue?: 
   return allData;
 }
 
-// Generic hook creator with targeted realtime updates
+// Generic hook creator with targeted realtime updates and robust reconnection/polling
 function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
   return function useTableData(filterColumn?: string, filterValue?: any) {
     const [data, setData] = useState<T[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    const hasLoadedRef = useRef(false);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (isInitial = false) => {
       try {
-        setLoading(true);
-        const res = await fetchAllRows(table, filterColumn, filterValue);
+        if (isInitial && !hasLoadedRef.current) {
+          setLoading(true);
+        }
+        const res = await fetchAllRows(table, primaryKey, filterColumn, filterValue);
         setData(res);
         setError(null);
+        hasLoadedRef.current = true;
       } catch (err: any) {
         console.error(`Erro ao carregar ${table}:`, err);
         setError(err.message || 'Erro ao carregar dados');
       } finally {
+        if (isInitial && !hasLoadedRef.current) {
+          setLoading(false);
+        }
         setLoading(false);
       }
     }, [filterColumn, filterValue]);
 
     useEffect(() => {
-      fetchData();
+      fetchData(true);
 
       const channelName = `public:${table}:${filterColumn || 'all'}:${filterValue || 'all'}`;
       const channel = supabase
@@ -70,7 +86,6 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
               }
             }
 
-            // Apply targeted updates without full reload
             setData(prev => {
               const eventType = payload.eventType;
               const newRecord = payload.new;
@@ -78,7 +93,6 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
 
               if (eventType === 'INSERT') {
                 if (primaryKey === 'turma_id') {
-                  // composite primary key for turma_alunos
                   const exists = prev.some((item: any) => item.turma_id === newRecord.turma_id && item.aluno_id === newRecord.aluno_id);
                   return exists ? prev : [...prev, newRecord];
                 }
@@ -105,16 +119,29 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
         )
         .subscribe((status: string) => {
           if (status === 'SUBSCRIBED') {
-            fetchData();
+            fetchData(false);
           }
         });
 
+      // Window online event
+      const handleOnline = () => {
+        fetchData(false);
+      };
+      window.addEventListener('online', handleOnline);
+
+      // Periodic safety refresh every 60s
+      const interval = setInterval(() => {
+        fetchData(false);
+      }, 60000);
+
       return () => {
+        window.removeEventListener('online', handleOnline);
+        clearInterval(interval);
         supabase.removeChannel(channel);
       };
     }, [fetchData]);
 
-    return { data, loading, error, refetch: fetchData };
+    return { data, loading, error, refetch: () => fetchData(false) };
   };
 }
 
@@ -266,6 +293,10 @@ export const dbOps = {
     const { data, error } = await supabase.from('notas').upsert(nota, { onConflict: 'atividade_id,aluno_id' }).select().single();
     if (error) throw error;
     return data;
+  },
+  async excluirNota(atividade_id: string, aluno_id: string) {
+    const { error } = await supabase.from('notas').delete().eq('atividade_id', atividade_id).eq('aluno_id', aluno_id);
+    if (error) throw error;
   },
 
   async criarAtestado(atestado: Partial<Atestado>) {

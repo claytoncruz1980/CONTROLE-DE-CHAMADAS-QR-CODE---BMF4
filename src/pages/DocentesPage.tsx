@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Professor, Aluno, Turma, Atestado, Presenca } from '../types/db';
 import { dbOps } from '../data/repository';
 import { supabase } from '../lib/supabase';
+import { chamarApiAdmin } from '../lib/adminApi';
 import { Users, UserPlus, FileUp, Trash2, CheckCircle, XCircle, AlertTriangle, Shield, Mail, Key, Edit, Printer, FileText, Check, X, Plus } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
@@ -110,7 +111,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     return matchesQuery;
   });
 
-  // Professor CRUD actions
+  // Professor CRUD actions via Server API (Rule 1.6)
   const handleSalvarProfessor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profNome || !profEmail || (!profIdEdit && (!profPin || !/^\d{6}$/.test(profPin)))) {
@@ -122,34 +123,24 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setError(null);
       
       if (profIdEdit) {
-        const updateData: any = { 
+        const payload: any = { 
+          id: profIdEdit,
           nome: profNome, 
           email: profEmail.trim().toLowerCase(),
           papel: profPapel 
         };
-
-        const { error: updateError } = await supabase
-          .from('professores')
-          .update(updateData)
-          .eq('id', profIdEdit);
-
-        if (updateError) {
-          if (updateError.code === '23505') throw new Error('Este e-mail já está sendo utilizado por outro professor.');
-          throw updateError;
+        if (profPin && profPin.length === 6) {
+          payload.pin = profPin;
         }
+
+        await chamarApiAdmin('/api/professores/atualizar', payload);
       } else {
-        const { error: insertError } = await supabase
-          .from('professores')
-          .insert({
-            nome: profNome,
-            email: profEmail.trim().toLowerCase(),
-            papel: profPapel,
-            ativo: true
-          });
-        if (insertError) {
-          if (insertError.code === '23505') throw new Error('Já existe um professor cadastrado com este e-mail.');
-          throw insertError;
-        }
+        await chamarApiAdmin('/api/professores/criar', {
+          nome: profNome,
+          email: profEmail.trim().toLowerCase(),
+          pin: profPin,
+          papel: profPapel
+        });
       }
 
       setShowProfModal(false);
@@ -157,9 +148,8 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setProfEmail('');
       setProfPin('');
       setProfIdEdit(null);
-      setSuccess('Professor salvo com sucesso!');
-      setTimeout(() => setSuccess(null), 3000);
-      window.location.reload();
+      setSuccess(profPin ? `Professor salvo com sucesso! PIN gerado: ${profPin}` : 'Professor salvo com sucesso!');
+      setTimeout(() => setSuccess(null), 5000);
     } catch (err: any) {
       console.error('Erro ao salvar professor:', err);
       setError(err.message || 'Erro ao salvar professor.');
@@ -170,11 +160,9 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
     if (!window.confirm('Deseja realmente excluir este professor?')) return;
     try {
       setError(null);
-      const { error } = await supabase.from('professores').delete().eq('id', id);
-      if (error) throw error;
+      await chamarApiAdmin('/api/professores/excluir', { id });
       setSuccess('Professor excluído com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao excluir professor:', err);
       setError(err.message || 'Erro ao excluir professor.');
@@ -288,7 +276,6 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setTurmaIdEdit(null);
       setSuccess('Turma salva com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao salvar turma:', err);
       setError(err.message || 'Erro ao salvar turma.');
@@ -302,7 +289,6 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       await dbOps.excluirTurma(turmaId);
       setSuccess('Turma excluída com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao excluir turma:', err);
       alert('Erro ao excluir turma: ' + (err.message || err));
@@ -335,7 +321,6 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setAtestadoMotivo('');
       setSuccess('Atestado cadastrado com sucesso!');
       setTimeout(() => setSuccess(null), 3000);
-      window.location.reload();
     } catch (err: any) {
       console.error('Erro ao salvar atestado:', err);
       setError(err.message || 'Erro ao cadastrar atestado.');
@@ -552,7 +537,6 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
       setNovaTurmaNome('');
       setTurmaImportRows([]);
       await fetchAlunos();
-      window.location.reload();
     } catch (err: any) {
       console.error('Erro na importação:', err);
       alert('Erro ao salvar turma/alunos: ' + (err.message || err));

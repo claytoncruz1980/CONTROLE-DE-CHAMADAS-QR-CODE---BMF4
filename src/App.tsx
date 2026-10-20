@@ -58,13 +58,7 @@ function PainelDocente() {
   const [initError, setInitError] = useState<string | null>(null);
 
   const [currentProfessor, setCurrentProfessor] = useState<Professor | null>(null);
-  const [activeTab, setActiveTab] = useState<TabType>('chamada');
-  const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
-  const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
-  const [telaoChamadaId, setTelaoChamadaId] = useState<string | undefined>(undefined);
-  const [connectionStatus, setConnectionStatus] = useState<'synced' | 'reconnecting' | 'disconnected'>('synced');
+  const [profLoading, setProfLoading] = useState(false);
 
   // Check if system is initialized (sistema_inicializado RPC)
   const checkSistemaInit = useCallback(async () => {
@@ -100,69 +94,42 @@ function PainelDocente() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Data hooks (only active when session is present)
-  const { data: professores, refetch: refetchProfs } = useProfessores();
-  const { data: turmas } = useTurmas();
-  const { data: disciplinas } = useDisciplinas();
-  const { data: alunos } = useAlunos();
-  const { data: turmaAlunos } = useTurmaAlunos();
-  const { data: vinculos } = useVinculos();
-  const { data: atividades } = useAtividades();
-  const { data: chamadas } = useChamadas();
-  const { data: presencas } = usePresencas();
-  const { data: notas } = useNotas();
-  const { data: atestados } = useAtestados();
+  // Fetch logged in professor record directly from DB by auth.uid()
+  const fetchCurrentProfessor = useCallback(async (userId: string) => {
+    try {
+      setProfLoading(true);
+      const { data, error } = await supabase
+        .from('professores')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
 
-  // Connection monitoring
-  useEffect(() => {
-    const handleOnline = () => setConnectionStatus('synced');
-    const handleOffline = () => setConnectionStatus('disconnected');
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
+      if (error) throw error;
 
-    const channel = supabase.channel('system_status').subscribe((status: string) => {
-      if (status === 'SUBSCRIBED') setConnectionStatus('synced');
-      else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') setConnectionStatus('reconnecting');
-      else if (status === 'CLOSED') setConnectionStatus('disconnected');
-    });
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-      supabase.removeChannel(channel);
-    };
+      if (!data || !data.ativo) {
+        await supabase.auth.signOut();
+        setCurrentProfessor(null);
+        alert('Seu acesso foi removido ou desativado.');
+      } else {
+        setCurrentProfessor(data);
+      }
+    } catch (err: any) {
+      console.error('Erro ao buscar professor logado:', err);
+      setCurrentProfessor(null);
+    } finally {
+      setProfLoading(false);
+    }
   }, []);
 
-  // Update currentProfessor when session or professores list changes
   useEffect(() => {
-    if (session?.user) {
-      const prof = professores.find(p => p.id === session.user.id);
-      if (prof) {
-        if (!prof.ativo) {
-          supabase.auth.signOut();
-          setCurrentProfessor(null);
-          alert('Seu acesso foi removido ou desativado.');
-        } else {
-          setCurrentProfessor(prof);
-        }
-      } else if (professores.length > 0) {
-        supabase.auth.signOut();
-        setCurrentProfessor(null);
-      }
+    if (session?.user?.id) {
+      fetchCurrentProfessor(session.user.id);
     } else {
       setCurrentProfessor(null);
-      setTelaoChamadaId(undefined);
     }
-  }, [session, professores]);
+  }, [session, fetchCurrentProfessor]);
 
-  // Set default selected turma when turmas load
-  useEffect(() => {
-    if (turmas.length > 0 && (!selectedTurmaId || !turmas.some(t => t.id === selectedTurmaId))) {
-      setSelectedTurmaId(turmas[0].id);
-    }
-  }, [turmas, selectedTurmaId]);
-
-  if (initLoading || authLoading) {
+  if (initLoading || authLoading || profLoading) {
     return (
       <div className="min-h-screen bg-[var(--color-bg-app)] text-white flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-[var(--color-primary)]"></div>
@@ -191,35 +158,118 @@ function PainelDocente() {
     );
   }
 
-  // If system is not initialized (no professors in database), show InitialSetup
-  if (sistemaInit === false || professores.length === 0) {
+  // If system is not initialized, show InitialSetup (rule 1.2: only sistemaInit === false)
+  if (sistemaInit === false) {
     return (
       <InitialSetup
         onSetupComplete={() => {
           setSistemaInit(true);
-          refetchProfs();
         }}
       />
     );
   }
 
   // If not logged in, show Login Screen
-  if (!session) {
+  if (!session || !currentProfessor) {
     return (
       <LoginScreen
         onLoginSuccess={() => {
-          refetchProfs();
+          supabase.auth.getSession().then(({ data }: { data: { session: any } }) => {
+            setSession(data?.session);
+            if (data?.session?.user?.id) {
+              fetchCurrentProfessor(data.session.user.id);
+            }
+          });
         }}
       />
     );
   }
 
+  // Render Painel with key={currentProfessor.id} so everything reloads fresh on login
+  return <Painel key={currentProfessor.id} professor={currentProfessor} />;
+}
+
+interface PainelProps {
+  professor: Professor;
+}
+
+function Painel({ professor }: PainelProps) {
+  const [activeTab, setActiveTab] = useState<TabType>('chamada');
+  const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
+  const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
+  const [telaoChamadaId, setTelaoChamadaId] = useState<string | undefined>(undefined);
+  const [connectionStatus, setConnectionStatus] = useState<'synced' | 'reconnecting' | 'disconnected'>('synced');
+
+  // Data hooks
+  const { data: professores, refetch: refetchProfs } = useProfessores();
+  const { data: turmas } = useTurmas();
+  const { data: disciplinas } = useDisciplinas();
+  const { data: alunos } = useAlunos();
+  const { data: turmaAlunos } = useTurmaAlunos();
+  const { data: vinculos } = useVinculos();
+  const { data: atividades } = useAtividades();
+  const { data: chamadas } = useChamadas();
+  const { data: presencas } = usePresencas();
+  const { data: notas } = useNotas();
+  const { data: atestados } = useAtestados();
+
+  // Check if current professor was deactivated or deleted in real time
+  useEffect(() => {
+    const profRecord = professores.find(p => p.id === professor.id);
+    if (profRecord && !profRecord.ativo) {
+      supabase.auth.signOut();
+      alert('Seu acesso foi desativado por um administrador.');
+    }
+  }, [professores, professor.id]);
+
+  // Connection monitoring
+  useEffect(() => {
+    let timeoutId: any;
+    const handleOnline = () => {
+      setConnectionStatus('synced');
+    };
+    const handleOffline = () => {
+      setConnectionStatus('disconnected');
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const channel = supabase.channel('system_status').subscribe((status: string) => {
+      if (status === 'SUBSCRIBED') {
+        if (navigator.onLine) setConnectionStatus('synced');
+      } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
+        setConnectionStatus('reconnecting');
+      } else if (status === 'CLOSED') {
+        setConnectionStatus('disconnected');
+      }
+    });
+
+    // Fallback timer if offline for 10s
+    const checkInterval = setInterval(() => {
+      if (!navigator.onLine) {
+        setConnectionStatus('disconnected');
+      }
+    }, 5000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      clearInterval(checkInterval);
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  // Set default selected turma when turmas load
+  useEffect(() => {
+    if (turmas.length > 0 && (!selectedTurmaId || !turmas.some(t => t.id === selectedTurmaId))) {
+      setSelectedTurmaId(turmas[0].id);
+    }
+  }, [turmas, selectedTurmaId]);
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    setCurrentProfessor(null);
-    setActiveTab('chamada');
-    setSelectedTurmaId('');
-    setTelaoChamadaId(undefined);
   };
 
   const handleAbrirAula = async (payload: any) => {
@@ -233,7 +283,7 @@ function PainelDocente() {
   return (
     <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] font-sans antialiased flex flex-col">
       <Header
-        currentProfessor={currentProfessor}
+        currentProfessor={professor}
         turmas={turmas}
         selectedTurmaId={selectedTurmaId}
         onSelectTurma={setSelectedTurmaId}
@@ -262,7 +312,7 @@ function PainelDocente() {
               presencas={presencas}
               atestados={atestados}
               chamadas={chamadas}
-              currentProfessor={currentProfessor}
+              currentProfessor={professor}
               onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
               onNavigateToTelao={(cId) => {
                 setTelaoChamadaId(cId);
@@ -302,6 +352,7 @@ function PainelDocente() {
             <TelaoPage
               chamadaId={telaoChamadaId}
               turmas={turmas}
+              selectedTurmaId={selectedTurmaId}
               disciplinas={disciplinas}
               alunos={alunos}
               turmaAlunos={turmaAlunos}
@@ -323,7 +374,7 @@ function PainelDocente() {
               atestados={atestados}
               presencas={presencas}
               chamadas={chamadas}
-              currentProfessor={currentProfessor}
+              currentProfessor={professor}
               selectedTurmaId={selectedTurmaId}
             />
           )}
@@ -335,9 +386,14 @@ function PainelDocente() {
               disciplinas={disciplinas}
               professores={professores}
               atividades={atividades}
+              alunos={alunos}
+              chamadas={chamadas}
+              presencas={presencas}
+              notas={notas}
+              atestados={atestados}
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled(!soundEnabled)}
-              currentProfessor={currentProfessor}
+              currentProfessor={professor}
             />
           )}
         </main>
@@ -350,7 +406,7 @@ function PainelDocente() {
         disciplinas={disciplinas}
         professores={professores}
         atividades={atividades}
-        currentProfessor={currentProfessor}
+        currentProfessor={professor}
         selectedTurmaId={selectedTurmaId}
         onAbrirAula={handleAbrirAula}
       />
