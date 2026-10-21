@@ -60,42 +60,23 @@ export const ProfessoresTab: React.FC<Props> = ({ professores, currentProfessor,
     try {
       setSalvando(true);
       setErro(null);
-      
-      const { supabase } = await import('../../lib/supabase');
-
       if (form.id) {
-        // Atualizar professor diretamente na tabela professores
-        const updateData: any = { nome, email, papel: form.papel, ativo: form.ativo };
-        if (form.pin) {
-          updateData.pin = form.pin;
-        }
-        const { error: updateError } = await supabase
-          .from('professores')
-          .update(updateData)
-          .eq('id', form.id);
-        
-        if (updateError) throw updateError;
-        notify(`Cadastro de ${nome} atualizado.`);
-      } else {
-        // Inserir professor diretamente na tabela professores
-        const insertPayload: any = {
+        await chamarApiAdmin('atualizar', {
+          id: form.id,
           nome,
           email,
-          pin: form.pin,
           papel: form.papel,
-          ativo: true,
-        };
-        const { error: insertError } = await supabase
-          .from('professores')
-          .insert([insertPayload]);
-          
-        if (insertError) throw insertError;
-        notify(`${nome} cadastrado com sucesso. PIN de acesso: ${form.pin}`);
+          ativo: form.ativo,
+          pin: form.pin || undefined,
+        });
+        notify(`Cadastro de ${nome} atualizado.`);
+      } else {
+        await chamarApiAdmin('criar', { nome, email, pin: form.pin, papel: form.papel });
+        notify(`${nome} cadastrado. PIN de acesso: ${form.pin} (anote e entregue ao professor).`);
       }
       setForm(null);
     } catch (err: any) {
-      console.error('Erro detalhado:', err);
-      setErro(err.message || 'Erro ao salvar professor. Verifique os dados e tente novamente.');
+      setErro(err.message || 'Erro ao salvar professor.');
     } finally {
       setSalvando(false);
     }
