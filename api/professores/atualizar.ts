@@ -25,7 +25,7 @@ export default async function handler(req: any, res: any) {
 
   const { data: atual, error: atualError } = await adminClient
     .from('professores')
-    .select('id, papel, ativo')
+    .select('id, email, papel, ativo')
     .eq('id', id)
     .maybeSingle();
 
@@ -46,23 +46,39 @@ export default async function handler(req: any, res: any) {
   }
 
   const emailClean = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
+  const targetEmail = emailClean || atual.email;
 
-  // 1) Auth (e-mail / PIN)
-  const authUpdate: any = {};
-  if (emailClean) {
-    authUpdate.email = emailClean;
-    authUpdate.email_confirm = true;
-  }
-  // Se pin for passado, atualiza. Se for null/undefined/empty, não altera.
-  if (pin && /^\d{6}$/.test(pin)) {
-    authUpdate.password = pin;
-  }
-  if (Object.keys(authUpdate).length > 0) {
-    const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdate);
-    // Não falhar se o usuário não for encontrado no Auth (ex: professor inserido só na tabela)
-    if (authError && authError.message !== 'User not found') {
-      return res.status(400).json({ error: authError.message });
+  // 1) Auth (e-mail / PIN) - Garante que o usuário existe no Auth do Supabase
+  try {
+    const { data: userCheck } = await adminClient.auth.admin.getUserById(id);
+    if (!userCheck?.user) {
+      // Se não existe no Auth, cria com o ID correspondente
+      const passwordToUse = (pin && /^\d{6}$/.test(pin)) ? pin : '123456';
+      await adminClient.auth.admin.createUser({
+        id: id,
+        email: targetEmail,
+        password: passwordToUse,
+        email_confirm: true,
+      });
+    } else {
+      // Se existe, atualiza email e/ou senha se fornecidos
+      const authUpdate: any = {};
+      if (emailClean && emailClean !== userCheck.user.email) {
+        authUpdate.email = emailClean;
+        authUpdate.email_confirm = true;
+      }
+      if (pin && /^\d{6}$/.test(pin)) {
+        authUpdate.password = pin;
+      }
+      if (Object.keys(authUpdate).length > 0) {
+        const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdate);
+        if (authError) {
+          return res.status(400).json({ error: authError.message });
+        }
+      }
     }
+  } catch (authEx: any) {
+    console.error('Aviso ao sincronizar Auth:', authEx);
   }
 
   // 2) Tabela professores
