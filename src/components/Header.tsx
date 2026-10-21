@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Turma, Professor } from '../types/db';
-import { Clock, Volume2, VolumeX, LogOut, Settings, HelpCircle, Search, ChevronDown } from 'lucide-react';
+import { Clock, Volume2, VolumeX, LogOut, Settings, HelpCircle, Search, ChevronDown, User } from 'lucide-react';
 
 interface HeaderProps {
   currentProfessor: Professor | null;
@@ -14,6 +14,7 @@ interface HeaderProps {
   onLogout: () => void;
   connectionStatus: 'synced' | 'reconnecting' | 'disconnected';
   onSearchClick: () => void;
+  onOpenPerfil?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -28,6 +29,7 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   connectionStatus,
   onSearchClick,
+  onOpenPerfil,
 }) => {
   const [time, setTime] = useState(new Date());
 
@@ -90,6 +92,18 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Search className="w-4 h-4" />
             </button>
+
+            {/* Meu Perfil */}
+            {onOpenPerfil && (
+              <button
+                onClick={onOpenPerfil}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-xs text-[var(--color-primary)] hover:bg-white/5 transition-colors font-medium"
+                title="Meu Perfil"
+              >
+                <User className="w-4 h-4" />
+                <span className="hidden sm:inline">Meu Perfil</span>
+              </button>
+            )}
 
             {/* Settings */}
             <button

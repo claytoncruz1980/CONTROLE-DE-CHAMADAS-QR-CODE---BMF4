@@ -7,6 +7,7 @@ import { Header } from './components/Header';
 import { BottomNav, TabType } from './components/BottomNav';
 import { ModalAbrirAula } from './components/ModalAbrirAula';
 import { ModalAjuda } from './components/ModalAjuda';
+import { ModalMeuPerfil } from './components/ModalMeuPerfil';
 
 import { ChamadaPage } from './pages/ChamadaPage';
 import { NotasPage } from './pages/NotasPage';
@@ -224,6 +225,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
   const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
+  const [modalPerfilOpen, setModalPerfilOpen] = useState(false);
   const [telaoChamadaId, setTelaoChamadaId] = useState<string | undefined>(undefined);
   const [connectionStatus, setConnectionStatus] = useState<'synced' | 'reconnecting' | 'disconnected'>(
     typeof navigator !== 'undefined' && !navigator.onLine ? 'disconnected' : 'synced'
@@ -334,7 +336,20 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         onLogout={onLogout}
         connectionStatus={connectionStatus}
         onSearchClick={() => setActiveTab('docentes')}
+        onOpenPerfil={() => setModalPerfilOpen(true)}
       />
+
+      {modalPerfilOpen && (
+        <ModalMeuPerfil
+          currentProfessor={currentProfessor}
+          onClose={() => setModalPerfilOpen(false)}
+          onSuccess={() => {
+            alert('Perfil atualizado com sucesso! Por favor, faça login novamente para aplicar as alterações.');
+            onLogout();
+          }}
+          notify={(msg, tipo) => alert(msg)}
+        />
+      )}
 
       <div className="flex-1 flex max-w-7xl mx-auto w-full pb-20 lg:pb-0">
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />

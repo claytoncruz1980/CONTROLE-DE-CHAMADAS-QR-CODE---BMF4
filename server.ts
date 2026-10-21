@@ -7,6 +7,7 @@ import atualizarHandler from './api/professores/atualizar.js';
 import excluirHandler from './api/professores/excluir.js';
 import redefinirPinHandler from './api/professores/redefinir-pin.js';
 import setupHandler from './api/professores/setup.js';
+import meuPerfilHandler from './api/professores/meu-perfil.js';
 import keepaliveHandler from './api/keepalive.js';
 
 dotenv.config();
@@ -25,6 +26,8 @@ async function startServer() {
   app.delete('/api/professores/excluir', (req, res) => excluirHandler(req, res));
   app.post('/api/professores/redefinir-pin', (req, res) => redefinirPinHandler(req, res));
   app.post('/api/professores/setup', (req, res) => setupHandler(req, res));
+  app.post('/api/professores/meu-perfil', (req, res) => meuPerfilHandler(req, res));
+  app.put('/api/professores/meu-perfil', (req, res) => meuPerfilHandler(req, res));
   app.get('/api/keepalive', (req, res) => keepaliveHandler(req, res));
   app.post('/api/keepalive', (req, res) => keepaliveHandler(req, res));
 
