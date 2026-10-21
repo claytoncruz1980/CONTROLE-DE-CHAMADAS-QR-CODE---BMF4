@@ -25,11 +25,17 @@ export async function requireAdmin(req: any, res: any) {
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-  const { data: profRecord } = await adminClient
+
+  const { data: profRecord, error: profError } = await adminClient
     .from('professores')
     .select('papel, ativo')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
+
+  if (profError) {
+    res.status(500).json({ error: profError.message });
+    return null;
+  }
 
   if (!profRecord || profRecord.papel !== 'admin' || !profRecord.ativo) {
     res.status(403).json({ error: 'Acesso negado. Apenas administradores ativos podem realizar esta operação.' });

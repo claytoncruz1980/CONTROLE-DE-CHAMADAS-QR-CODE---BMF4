@@ -33,6 +33,7 @@ export default async function handler(req: any, res: any) {
     id: newUserId,
     nome,
     email: emailClean,
+    pin,
     papel,
     ativo: true,
   });
