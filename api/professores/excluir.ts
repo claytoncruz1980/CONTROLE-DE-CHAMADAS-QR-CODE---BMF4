@@ -25,9 +25,21 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'Não é possível excluir o único administrador ativo do sistema.' });
   }
 
-  const { error: deleteError } = await adminClient.auth.admin.deleteUser(targetId);
-  if (deleteError) {
-    return res.status(400).json({ error: deleteError.message });
+  // 1) Delete from professores table first
+  const { error: dbDeleteError } = await adminClient
+    .from('professores')
+    .delete()
+    .eq('id', targetId);
+
+  if (dbDeleteError) {
+    return res.status(500).json({ error: dbDeleteError.message });
+  }
+
+  // 2) Delete from Auth (if exists)
+  try {
+    await adminClient.auth.admin.deleteUser(targetId);
+  } catch (e) {
+    // ignore if not in auth
   }
 
   return res.status(200).json({ success: true });

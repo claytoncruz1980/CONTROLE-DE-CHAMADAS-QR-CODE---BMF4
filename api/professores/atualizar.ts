@@ -25,7 +25,7 @@ export default async function handler(req: any, res: any) {
 
   const { data: atual, error: atualError } = await adminClient
     .from('professores')
-    .select('id, email, papel, ativo')
+    .select('id, email, pin, papel, ativo')
     .eq('id', id)
     .maybeSingle();
 
@@ -47,21 +47,19 @@ export default async function handler(req: any, res: any) {
 
   const emailClean = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
   const targetEmail = emailClean || atual.email;
+  const targetPin = (pin && /^\d{6}$/.test(pin)) ? pin : atual.pin;
 
-  // 1) Auth (e-mail / PIN) - Garante que o usuário existe no Auth do Supabase
+  // 1) Auth (e-mail / PIN) - Sincroniza com Supabase Auth sem sobrescrever PIN se não informado
   try {
     const { data: userCheck } = await adminClient.auth.admin.getUserById(id);
     if (!userCheck?.user) {
-      // Se não existe no Auth, cria com o ID correspondente
-      const passwordToUse = (pin && /^\d{6}$/.test(pin)) ? pin : '123456';
       await adminClient.auth.admin.createUser({
         id: id,
         email: targetEmail,
-        password: passwordToUse,
+        password: targetPin || '123456',
         email_confirm: true,
       });
     } else {
-      // Se existe, atualiza email e/ou senha se fornecidos
       const authUpdate: any = {};
       if (emailClean && emailClean !== userCheck.user.email) {
         authUpdate.email = emailClean;
@@ -87,6 +85,7 @@ export default async function handler(req: any, res: any) {
   if (emailClean) rowUpdate.email = emailClean;
   if (papel) rowUpdate.papel = papel;
   if (typeof ativo === 'boolean') rowUpdate.ativo = ativo;
+  if (pin && /^\d{6}$/.test(pin)) rowUpdate.pin = pin;
 
   if (Object.keys(rowUpdate).length > 0) {
     const { error: rowError } = await adminClient.from('professores').update(rowUpdate).eq('id', id);
