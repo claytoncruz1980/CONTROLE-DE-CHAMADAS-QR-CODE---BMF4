@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import criarHandler from './api/professores/criar.js';
+import atualizarHandler from './api/professores/atualizar.js';
 import excluirHandler from './api/professores/excluir.js';
 import redefinirPinHandler from './api/professores/redefinir-pin.js';
 import setupHandler from './api/professores/setup.js';
@@ -19,6 +20,7 @@ async function startServer() {
 
   // API Routes
   app.post('/api/professores/criar', (req, res) => criarHandler(req, res));
+  app.post('/api/professores/atualizar', (req, res) => atualizarHandler(req, res));
   app.post('/api/professores/excluir', (req, res) => excluirHandler(req, res));
   app.delete('/api/professores/excluir', (req, res) => excluirHandler(req, res));
   app.post('/api/professores/redefinir-pin', (req, res) => redefinirPinHandler(req, res));

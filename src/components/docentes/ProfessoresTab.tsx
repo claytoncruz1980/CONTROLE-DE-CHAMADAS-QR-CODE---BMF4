@@ -60,23 +60,64 @@ export const ProfessoresTab: React.FC<Props> = ({ professores, currentProfessor,
     try {
       setSalvando(true);
       setErro(null);
+      
+      const { supabase } = await import('../../lib/supabase');
+
       if (form.id) {
-        await chamarApiAdmin('atualizar', {
-          id: form.id,
-          nome,
-          email,
-          papel: form.papel,
-          ativo: form.ativo,
-          pin: form.pin || undefined,
-        });
+        // Atualizar professor (tabela)
+        const updateData: any = { nome, email, papel: form.papel, ativo: form.ativo };
+        const { error: updateError } = await supabase
+          .from('professores')
+          .update(updateData)
+          .eq('id', form.id);
+        
+        if (updateError) throw updateError;
+
+        // Se o PIN foi fornecido, verifica se o professor existe no Auth antes de atualizar
+        if (form.pin) {
+          const { data: userRecord, error: getUserError } = await supabase.auth.admin.getUserById(form.id);
+          
+          if (!getUserError && userRecord?.user) {
+            const { error: authError } = await supabase.auth.admin.updateUserById(form.id, {
+              password: form.pin,
+            });
+            if (authError) throw new Error(`Erro ao atualizar PIN: ${authError.message}`);
+          } else {
+            console.log('Professor não encontrado no Auth, ignorando atualização de PIN.');
+          }
+        }
+        
         notify(`Cadastro de ${nome} atualizado.`);
       } else {
-        await chamarApiAdmin('criar', { nome, email, pin: form.pin, papel: form.papel });
+        // Criar usuário no Auth e professor na tabela
+        const { data: userData, error: authError } = await supabase.auth.admin.createUser({
+          email,
+          password: form.pin,
+          email_confirm: true,
+        });
+        if (authError) throw new Error(`Erro ao criar conta: ${authError.message}`);
+        if (!userData.user) throw new Error('Falha ao criar usuário.');
+
+        const { error: insertError } = await supabase
+          .from('professores')
+          .insert({
+            id: userData.user.id,
+            nome,
+            email,
+            papel: form.papel,
+            ativo: true,
+          });
+          
+        if (insertError) {
+          await supabase.auth.admin.deleteUser(userData.user.id);
+          throw new Error(`Erro ao criar perfil: ${insertError.message}`);
+        }
         notify(`${nome} cadastrado. PIN de acesso: ${form.pin} (anote e entregue ao professor).`);
       }
       setForm(null);
     } catch (err: any) {
-      setErro(err.message || 'Erro ao salvar professor.');
+      console.error('Erro detalhado:', err);
+      setErro(err.message || 'Erro ao salvar professor. Verifique os dados e tente novamente.');
     } finally {
       setSalvando(false);
     }

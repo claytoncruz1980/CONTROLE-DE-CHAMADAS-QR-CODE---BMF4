@@ -59,7 +59,8 @@ export default async function handler(req: any, res: any) {
   }
   if (Object.keys(authUpdate).length > 0) {
     const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdate);
-    if (authError) {
+    // Não falhar se o usuário não for encontrado no Auth (ex: professor inserido só na tabela)
+    if (authError && authError.message !== 'User not found') {
       return res.status(400).json({ error: authError.message });
     }
   }
