@@ -436,7 +436,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 </div>
 
                 {/* Faded Preview of Table Rows to give visual life */}
-                <div className="relative opacity-30 select-none pointer-events-none overflow-hidden rounded-xl border border-white/5">
+                <div className="relative opacity-50 select-none pointer-events-none overflow-hidden rounded-xl border border-white/5">
                   <table className="w-full text-left text-sm">
                     <thead>
                       <tr className="border-b border-white/10 text-[11px] font-semibold text-[#8CA0BD] uppercase tracking-wider bg-[#0B1730]">
@@ -451,16 +451,16 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       {[1, 2, 3, 4, 5].map((i) => (
                         <tr key={i}>
                           <td className="py-3 px-3 font-mono text-xs text-[#8CA0BD]">1292{i}456</td>
-                          <td className="py-3 px-3 font-medium text-white text-xs">Exemplo de Estudante de Medicina {i}</td>
+                          <td className="py-3 px-3 font-medium text-white/60 text-xs">Exemplo de Estudante de Medicina {i}</td>
                           <td className="py-3 px-3 text-center">
-                            <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-white/50 text-[10px]">PEND</span>
+                            <span className="inline-block px-2 py-0.5 rounded bg-white/5 text-white/40 text-[10px]">PEND</span>
                           </td>
                           <td className="py-3 px-3 text-center">
-                            <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-white/50 text-[10px]">PEND</span>
+                            <span className="inline-block px-2 py-0.5 rounded bg-white/5 text-white/40 text-[10px]">PEND</span>
                           </td>
                           <td className="py-3 px-3 text-right space-x-1">
-                            <span className="inline-block px-2 py-1 rounded bg-white/10 text-white/50 text-[10px]">P</span>
-                            <span className="inline-block px-2 py-1 rounded bg-white/10 text-white/50 text-[10px]">F</span>
+                            <span className="inline-block px-2 py-1 rounded bg-white/5 text-white/40 text-[10px]">P</span>
+                            <span className="inline-block px-2 py-1 rounded bg-white/5 text-white/40 text-[10px]">F</span>
                           </td>
                         </tr>
                       ))}
