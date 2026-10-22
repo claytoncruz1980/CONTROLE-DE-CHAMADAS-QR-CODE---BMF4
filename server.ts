@@ -42,9 +42,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const compression = (await import('compression')).default;
-    app.use(compression());
+    app.use(compression() as any);
     app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
+    app.get('*' as any, (_req: any, res: any) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   }
