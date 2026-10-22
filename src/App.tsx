@@ -287,15 +287,14 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
     }
   }, [turmas, selectedTurmaId]);
 
-  // Inactivity timeout (30 minutes = 1800000ms)
+  // Inatividade: 4 horas (o professor pode ficar projetando o telão sem mexer no painel)
   useEffect(() => {
     let timeoutId: NodeJS.Timeout;
     const resetTimer = () => {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
         onLogout();
-        alert('Sessão encerrada por inatividade (30 minutos).');
-      }, 30 * 60 * 1000);
+      }, 4 * 60 * 60 * 1000);
     };
 
     const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
@@ -317,7 +316,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] font-sans antialiased flex flex-col">
+    <div className="min-h-dvh bg-[var(--color-bg-app)] text-[#E6EDF7] font-sans antialiased flex flex-col">
       {connectionStatus !== 'synced' && (
         <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-center text-xs font-bold sticky top-0 z-50 flex items-center justify-center gap-2 shadow-md">
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -347,11 +346,11 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
             alert('Perfil atualizado com sucesso! Por favor, faça login novamente para aplicar as alterações.');
             onLogout();
           }}
-          notify={(msg, tipo) => alert(msg)}
+          notify={() => {}}
         />
       )}
 
-      <div className="flex-1 flex max-w-7xl mx-auto w-full pb-20 lg:pb-0 sm:px-4 lg:px-8">
+      <div className="flex-1 flex max-w-7xl mx-auto w-full pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 sm:px-4 lg:px-8">
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <main className="flex-1 p-2 sm:p-4 lg:p-6 overflow-y-auto w-full">

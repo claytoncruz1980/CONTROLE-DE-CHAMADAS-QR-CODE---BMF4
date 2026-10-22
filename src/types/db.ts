@@ -14,7 +14,6 @@ export interface Professor {
   email: string;
   papel: PapelProfessor;
   ativo: boolean;
-  pin?: string;
   created_at: string;
   updated_at: string;
 }

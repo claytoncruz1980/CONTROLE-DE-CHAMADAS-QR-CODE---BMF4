@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Turma, Professor } from '../types/db';
+import { BotaoInstalarCabecalho } from './InstalarApp';
 import { Clock, Volume2, VolumeX, LogOut, Settings, HelpCircle, Search, ChevronDown, User } from 'lucide-react';
 
 interface HeaderProps {
@@ -57,7 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
       : 'Sem conexão';
 
   return (
-    <header className="bg-[var(--color-bg-header)] border-b border-white/10 text-[#E6EDF7] sticky top-0 z-40 w-full overflow-hidden">
+    <header className="bg-[var(--color-bg-header)] border-b border-white/10 text-[#E6EDF7] sticky top-0 z-40 w-full overflow-hidden pt-[env(safe-area-inset-top)]">
       <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 space-y-2">
         {/* Row 1: Title, Datador */}
         <div className="flex items-center justify-between gap-2">
@@ -99,6 +100,12 @@ export const Header: React.FC<HeaderProps> = ({
               </select>
               <ChevronDown className="absolute right-1 top-1.5 w-3 h-3 text-[#8CA0BD] pointer-events-none" />
             </div>
+
+            <BotaoInstalarCabecalho />
+
+            <button onClick={onSearchClick} className="p-2 rounded-lg bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white" title="Busca Global / Alunos">
+              <Search className="w-4 h-4" />
+            </button>
 
             <button onClick={onToggleSound} className={`p-1.5 rounded-lg border transition-colors ${soundEnabled ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)]/30 text-[var(--color-primary)]' : 'bg-[var(--color-surface)] border-white/5 text-[#8CA0BD]'}`}>
               {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}

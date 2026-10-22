@@ -21,7 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
   return (
     <>
       {/* Mobile Bottom Bar */}
-      <nav aria-label="Navegação Principal" className="lg:hidden fixed bottom-0 left-0 right-0 bg-[var(--color-bg-header)]/95 backdrop-blur-md border-t border-white/10 z-40 px-1 py-2 flex items-center justify-around shadow-2xl">
+      <nav aria-label="Navegação Principal" className="lg:hidden fixed bottom-0 left-0 right-0 bg-[var(--color-bg-header)]/95 backdrop-blur-md border-t border-white/10 z-40 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-2xl">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -29,7 +29,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
             <button
               key={tab.id}
               onClick={() => onSelectTab(tab.id)}
-              className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-all ${
+              className={`flex-1 min-h-[48px] flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-all ${
                 isActive
                   ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold shadow-md shadow-[var(--color-primary)]/20'
                   : 'text-[#8CA0BD] hover:text-white'

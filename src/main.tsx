@@ -2,6 +2,7 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { registrarServiceWorker } from './lib/pwa';
 
 interface Props {
   children?: ReactNode;
@@ -47,6 +48,7 @@ class ErrorBoundary extends Component<Props, State> {
   }
 }
 
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
@@ -54,3 +56,5 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+registrarServiceWorker();

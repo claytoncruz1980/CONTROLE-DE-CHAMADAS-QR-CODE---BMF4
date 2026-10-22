@@ -17,3 +17,35 @@ html, body {
   color: #E6EDF7;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
+
+/* ---- App instalável / celulares / tablets / PC ---- */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;           /* sem "puxar para atualizar" acidental ao rolar listas */
+}
+body {
+  min-height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  overflow-x: hidden;                    /* nunca rola para os lados */
+}
+button, [role="button"], select, summary { touch-action: manipulation; }  /* sem zoom de duplo toque */
+
+/* iPhone dá zoom automático em campos com fonte < 16px: evitamos nas telas de toque */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  button { min-height: 36px; }
+}
+
+/* tabelas largas rolam dentro do próprio cartão, nunca a página inteira */
+table { max-width: 100%; }
+
+/* TV / telas grandes: letras e QR respiram melhor */
+@media (min-width: 1920px) { html { font-size: 18px; } }
+
+/* modo app instalado: sem seleção de texto acidental nos botões */
+@media (display-mode: standalone) {
+  button { -webkit-user-select: none; user-select: none; }
+}

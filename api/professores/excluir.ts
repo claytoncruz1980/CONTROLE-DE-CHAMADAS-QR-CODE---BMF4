@@ -25,21 +25,21 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'Não é possível excluir o único administrador ativo do sistema.' });
   }
 
-  // 1) Delete from professores table first
-  const { error: dbDeleteError } = await adminClient
-    .from('professores')
-    .delete()
-    .eq('id', targetId);
-
-  if (dbDeleteError) {
-    return res.status(500).json({ error: dbDeleteError.message });
+  const { error: deleteError } = await adminClient.auth.admin.deleteUser(targetId);
+  if (deleteError) {
+    const naoExiste =
+      (deleteError as any).status === 404 ||
+      (deleteError as any).code === 'user_not_found' ||
+      /not.?found/i.test(deleteError.message || '');
+    // Professor sem conta de login (órfão): só remove o cadastro da tabela
+    if (!naoExiste) {
+      return res.status(400).json({ error: deleteError.message });
+    }
   }
-
-  // 2) Delete from Auth (if exists)
-  try {
-    await adminClient.auth.admin.deleteUser(targetId);
-  } catch (e) {
-    // ignore if not in auth
+  // Garante a remoção do cadastro mesmo que a tabela não tenha ON DELETE CASCADE
+  const { error: rowError } = await adminClient.from('professores').delete().eq('id', targetId);
+  if (rowError) {
+    return res.status(400).json({ error: rowError.message });
   }
 
   return res.status(200).json({ success: true });

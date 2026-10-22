@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Turma, Disciplina, Professor, Chamada, Aluno, Presenca, Atividade, Atestado } from '../types/db';
 import { dbOps } from '../data/repository';
-import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play } from 'lucide-react';
+import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search } from 'lucide-react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 
@@ -220,6 +220,32 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         </div>
       )}
 
+      {/* Real-Time Student Search Bar */}
+      <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-4 shadow-xl flex flex-col sm:flex-row items-center gap-3">
+        <div className="relative flex-1 w-full">
+          <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-[#8CA0BD]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar aluno por nome ou RA em tempo real..."
+            className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 top-3 text-[#8CA0BD] hover:text-white"
+              title="Limpar busca"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        <div className="text-xs text-[#8CA0BD] whitespace-nowrap">
+          Alunos na turma: <b className="text-white">{filteredAlunos.length}</b> / {turmaAlunosList.length}
+        </div>
+      </div>
+
       {/* Class Card */}
       <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -402,14 +428,6 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
               Período ativo: <span className="text-[#00BFA6] font-bold uppercase">{periodo}</span>
             </div>
           </div>
-
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar aluno por nome ou RA..."
-            className="w-full bg-[#0B1730] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
-          />
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

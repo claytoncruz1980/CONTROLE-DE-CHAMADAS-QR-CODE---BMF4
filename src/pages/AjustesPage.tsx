@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Turma, Disciplina, Professor, Atividade } from '../types/db';
 import { dbOps } from '../data/repository';
+import { CartaoInstalarApp } from '../components/InstalarApp';
 import { Sliders, RefreshCw, CheckCircle, Database, Plus, AlertCircle } from 'lucide-react';
 
 interface AjustesPageProps {
@@ -105,6 +106,8 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
           <span>Atividades Anato/Histo 1 a 5 geradas com sucesso!</span>
         </div>
       )}
+
+      <CartaoInstalarApp />
 
       {/* Automação de Atividades */}
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">

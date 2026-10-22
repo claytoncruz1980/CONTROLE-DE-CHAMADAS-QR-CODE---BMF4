@@ -13,7 +13,7 @@ function dividir<T>(lista: T[], tamanho: number): T[][] {
 }
 
 // Helper to fetch all rows beyond 1000 limit via pagination
-async function fetchAllRows(table: string, filterColumn?: string, filterValue?: any) {
+async function fetchAllRows(table: string, filterColumn?: string, filterValue?: any, colunas: string = '*') {
   let allData: any[] = [];
   let from = 0;
   const limit = 1000;
@@ -21,7 +21,7 @@ async function fetchAllRows(table: string, filterColumn?: string, filterValue?: 
 
   while (hasMore) {
     // Ordem fixa: sem ela a paginação pode pular ou repetir linhas
-    let query = supabase.from(table).select('*');
+    let query = supabase.from(table).select(colunas);
     if (filterColumn && filterValue !== undefined) {
       query = query.eq(filterColumn, filterValue);
     }
@@ -46,7 +46,13 @@ async function fetchAllRows(table: string, filterColumn?: string, filterValue?: 
 }
 
 // Generic hook creator with targeted realtime updates
-function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
+function createRealtimeHook<T>(table: string, primaryKey: string = 'id', colunas: string = '*', omitir: string[] = []) {
+  const limpar = (r: any) => {
+    if (!r || omitir.length === 0) return r;
+    const c = { ...r };
+    omitir.forEach(k => delete c[k]);
+    return c;
+  };
   return function useTableData(filterColumn?: string, filterValue?: any) {
     const [data, setData] = useState<T[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -54,8 +60,8 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
 
     const fetchData = useCallback(async () => {
       try {
-        const res = await fetchAllRows(table, filterColumn, filterValue);
-        setData(res);
+        const res = await fetchAllRows(table, filterColumn, filterValue, colunas);
+        setData(res.map(limpar));
         setError(null);
       } catch (err: any) {
         console.error(`Erro ao carregar ${table}:`, err);
@@ -84,8 +90,8 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
             // Apply targeted updates without full reload
             setData(prev => {
               const eventType = payload.eventType;
-              const newRecord = payload.new;
-              const oldRecord = payload.old;
+              const newRecord = limpar(payload.new);
+              const oldRecord = limpar(payload.old);
 
               if (eventType === 'INSERT') {
                 if (primaryKey === 'turma_id') {
@@ -129,7 +135,7 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id') {
   };
 }
 
-export const useProfessores = createRealtimeHook<Professor>('professores');
+export const useProfessores = createRealtimeHook<Professor>('professores', 'id', 'id,nome,email,papel,ativo,created_at,updated_at', ['pin']);
 export const useDisciplinas = createRealtimeHook<Disciplina>('disciplinas');
 export const useTurmas = createRealtimeHook<Turma>('turmas');
 export const useAlunos = createRealtimeHook<Aluno>('alunos');

@@ -25,7 +25,7 @@ export default async function handler(req: any, res: any) {
 
   const { data: atual, error: atualError } = await adminClient
     .from('professores')
-    .select('id, email, pin, papel, ativo')
+    .select('id, email, papel, ativo')
     .eq('id', id)
     .maybeSingle();
 
@@ -46,37 +46,49 @@ export default async function handler(req: any, res: any) {
   }
 
   const emailClean = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
-  const targetEmail = emailClean || atual.email;
-  const targetPin = (pin && /^\d{6}$/.test(pin)) ? pin : atual.pin;
 
-  // 1) Auth (e-mail / PIN) - Sincroniza com Supabase Auth sem sobrescrever PIN se não informado
-  try {
-    const { data: userCheck } = await adminClient.auth.admin.getUserById(id);
-    if (!userCheck?.user) {
-      await adminClient.auth.admin.createUser({
-        id: id,
-        email: targetEmail,
-        password: targetPin || '123456',
+  // 1) Auth (e-mail / PIN)
+  const authUpdate: any = {};
+  if (emailClean) {
+    authUpdate.email = emailClean;
+    authUpdate.email_confirm = true;
+  }
+  // Se pin for passado, atualiza. Se for null/undefined/empty, não altera.
+  if (pin && /^\d{6}$/.test(pin)) {
+    authUpdate.password = pin;
+  }
+  if (Object.keys(authUpdate).length > 0) {
+    const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdate);
+    if (authError) {
+      const naoExiste =
+        (authError as any).status === 404 ||
+        (authError as any).code === 'user_not_found' ||
+        /not.?found/i.test(authError.message || '');
+      if (!naoExiste) {
+        return res.status(400).json({ error: authError.message });
+      }
+      // Professor "órfão": existe na tabela mas não tem conta de login (cadastrado pela versão antiga).
+      // Com um PIN válido, criamos a conta de login com o MESMO id, e ele passa a entrar normalmente.
+      if (!(pin && /^\d{6}$/.test(pin))) {
+        return res.status(409).json({
+          error: 'Este professor ainda não tem acesso ao login. Informe um PIN de 6 números para criar o acesso.',
+        });
+      }
+      const { error: criarError } = await adminClient.auth.admin.createUser({
+        id,
+        email: emailClean || atual.email,
+        password: pin,
         email_confirm: true,
-      });
-    } else {
-      const authUpdate: any = {};
-      if (emailClean && emailClean !== userCheck.user.email) {
-        authUpdate.email = emailClean;
-        authUpdate.email_confirm = true;
-      }
-      if (pin && /^\d{6}$/.test(pin)) {
-        authUpdate.password = pin;
-      }
-      if (Object.keys(authUpdate).length > 0) {
-        const { error: authError } = await adminClient.auth.admin.updateUserById(id, authUpdate);
-        if (authError) {
-          return res.status(400).json({ error: authError.message });
-        }
+      } as any);
+      if (criarError) {
+        const jaExiste = /already|registered|exists/i.test(criarError.message || '');
+        return res.status(400).json({
+          error: jaExiste
+            ? 'Já existe uma conta de login com este e-mail ligada a outro cadastro. Use outro e-mail.'
+            : criarError.message,
+        });
       }
     }
-  } catch (authEx: any) {
-    console.error('Aviso ao sincronizar Auth:', authEx);
   }
 
   // 2) Tabela professores
@@ -85,7 +97,6 @@ export default async function handler(req: any, res: any) {
   if (emailClean) rowUpdate.email = emailClean;
   if (papel) rowUpdate.papel = papel;
   if (typeof ativo === 'boolean') rowUpdate.ativo = ativo;
-  if (pin && /^\d{6}$/.test(pin)) rowUpdate.pin = pin;
 
   if (Object.keys(rowUpdate).length > 0) {
     const { error: rowError } = await adminClient.from('professores').update(rowUpdate).eq('id', id);

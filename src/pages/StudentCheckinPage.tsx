@@ -41,95 +41,28 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
       setErrorMsg(null);
       setSuccessMsg(null);
 
-      let resData = null;
-      let resError = null;
+      const { data, error } = modoCodigo
+        ? await supabase.rpc('registrar_presenca_codigo', {
+            p_codigo: codigo.trim().toUpperCase(),
+            p_pin: pin.replace(/\s/g, ''),
+            p_ra: ra.trim(),
+            p_device_id: deviceId,
+          })
+        : await supabase.rpc('registrar_presenca_qr', {
+            p_token: token,
+            p_ra: ra.trim(),
+            p_device_id: deviceId,
+          });
 
-      if (modoCodigo) {
-        const res = await supabase.rpc('registrar_presenca_codigo', {
-          p_codigo: codigo.trim().toUpperCase(),
-          p_pin: pin.replace(/\s/g, ''),
-          p_ra: ra.trim(),
-          p_device_id: deviceId,
-        });
-        resData = res.data;
-        resError = res.error;
-      } else {
-        // Try current token first
-        const res = await supabase.rpc('registrar_presenca_qr', {
-          p_token: token,
-          p_ra: ra.trim(),
-          p_device_id: deviceId,
-        });
-        resData = res.data;
-        resError = res.error;
-
-        // If current token failed or returned error, try previous recent token (within last 15 seconds) for network latency tolerance
-        if ((resError || !resData?.ok) && token) {
-          const prevToken = localStorage.getItem('bmf4_prev_token');
-          const prevTime = Number(localStorage.getItem('bmf4_prev_token_time') || '0');
-          const now = Date.now();
-          if (prevToken && prevToken !== token && (now - prevTime < 15000)) {
-            const fallbackRes = await supabase.rpc('registrar_presenca_qr', {
-              p_token: prevToken,
-              p_ra: ra.trim(),
-              p_device_id: deviceId,
-            });
-            if (!fallbackRes.error && fallbackRes.data?.ok) {
-              resData = fallbackRes.data;
-              resError = null;
-            }
-          }
-        }
-
-        // Save current token as previous token for tolerance
-        if (token) {
-          localStorage.setItem('bmf4_prev_token', token);
-          localStorage.setItem('bmf4_prev_token_time', Date.now().toString());
-        }
+      if (error) throw error;
+      if (!data?.ok) {
+        throw new Error(data?.mensagem || 'Erro ao registrar presença.');
       }
 
-      if (resError) throw resError;
-      if (!resData?.ok) {
-        const msg = resData?.mensagem || '';
-        if (
-          msg.toLowerCase().includes('duplic') ||
-          msg.toLowerCase().includes('unica') ||
-          msg.toLowerCase().includes('já') ||
-          msg.toLowerCase().includes('registrada') ||
-          msg.toLowerCase().includes('presenca_unica')
-        ) {
-          throw new Error('Sua presença já foi registrada para esta aula!');
-        }
-        if (msg.toLowerCase().includes('expir') || msg.toLowerCase().includes('invalido') || msg.toLowerCase().includes('token') || msg.toLowerCase().includes('codigo')) {
-          throw new Error('Código expirado, tente novamente.');
-        }
-        throw new Error(msg || 'Erro ao registrar presença.');
-      }
-
-      setSuccessMsg(`Presença confirmada, ${resData.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
+      setSuccessMsg(`Presença registrada, ${data.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
     } catch (err: any) {
       console.error('Erro no check-in:', err);
-      const errMsg = err?.message || '';
-      if (
-        errMsg.toLowerCase().includes('duplic') ||
-        errMsg.toLowerCase().includes('unica') ||
-        errMsg.toLowerCase().includes('já') ||
-        errMsg.toLowerCase().includes('registrada') ||
-        errMsg.toLowerCase().includes('unique') ||
-        errMsg.toLowerCase().includes('presenca_unica') ||
-        errMsg.includes('23505')
-      ) {
-        setErrorMsg('Sua presença já foi registrada para esta aula!');
-      } else if (
-        errMsg.toLowerCase().includes('expir') ||
-        errMsg.toLowerCase().includes('invalido') ||
-        errMsg.toLowerCase().includes('token') ||
-        errMsg.toLowerCase().includes('codigo')
-      ) {
-        setErrorMsg('Código expirado, tente novamente.');
-      } else {
-        setErrorMsg(errMsg || 'Erro ao registrar presença. Verifique o RA ou se o QR expirou.');
-      }
+      setErrorMsg(err.message || 'Erro ao registrar presença. Verifique o RA ou se o QR expirou.');
     } finally {
       setLoading(false);
     }
