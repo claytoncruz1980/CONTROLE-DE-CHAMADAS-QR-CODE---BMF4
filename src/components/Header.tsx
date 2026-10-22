@@ -57,126 +57,62 @@ export const Header: React.FC<HeaderProps> = ({
       : 'Sem conexão';
 
   return (
-    <header className="bg-[var(--color-bg-header)] border-b border-white/10 text-[#E6EDF7] sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 py-3 space-y-3">
-        {/* Row 1 */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-primary-2)] flex items-center justify-center shadow-md">
-              <img src="/logo.png" alt="BMF4 Logo" className="w-5 h-5 object-contain" onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold tracking-tight text-base sm:text-lg">MEDICINA</span>
-              <span className="text-[var(--color-primary)] font-extrabold tracking-tight text-base sm:text-lg">• BMF4</span>
-            </div>
+    <header className="bg-[var(--color-bg-header)] border-b border-white/10 text-[#E6EDF7] sticky top-0 z-40 w-full overflow-hidden">
+      <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 space-y-2">
+        {/* Row 1: Title, Datador */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-black text-lg text-[var(--color-primary)] whitespace-nowrap">CHAMADA MEDICINA - BMF4</span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
-            {/* Clock */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-surface)] border border-white/5 text-xs font-mono">
-              <Clock className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-              <span>{time.toLocaleTimeString('pt-BR')}</span>
+          <div className="flex items-center shrink-0">
+            {/* Clock/Date/Status */}
+            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--color-surface)] border border-white/5 text-[10px] font-mono">
+              <Clock className="w-3 h-3 text-[var(--color-primary)]" />
+              <span className="whitespace-nowrap">{time.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} • {time.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
-
-            {/* Connection Status */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-white/5 text-xs">
-              <span className={`w-2 h-2 rounded-full ${statusColor}`} />
-              <span className="hidden sm:inline text-[#8CA0BD] text-[11px]">{statusText}</span>
-            </div>
-
-            {/* Search */}
-            <button
-              onClick={onSearchClick}
-              className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
-              title="Busca Global / Alunos"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-
-            {/* Meu Perfil */}
-            {onOpenPerfil && (
-              <button
-                onClick={onOpenPerfil}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-xs text-[var(--color-primary)] hover:bg-white/5 transition-colors font-medium"
-                title="Meu Perfil"
-              >
-                <User className="w-4 h-4" />
-                <span className="hidden sm:inline">Meu Perfil</span>
-              </button>
-            )}
-
-            {/* Settings */}
-            <button
-              onClick={onOpenSettings}
-              className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
-              title="Ajustes"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            {/* Help */}
-            <button
-              onClick={onOpenHelp}
-              className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white hover:bg-white/5 transition-colors"
-              title="Guia Rápido"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
-        {/* Row 2 */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 bg-[var(--color-surface)] border border-white/5 rounded-2xl px-3 py-1.5">
-            <div className="w-7 h-7 rounded-lg bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs flex items-center justify-center">
+        {/* Row 2: Professor, Turma, Sound, Logout, Settings, Help */}
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={onOpenPerfil} className="flex items-center gap-2 bg-[var(--color-surface)] border border-white/5 rounded-xl px-2 py-1 hover:bg-white/5 transition-colors">
+            <div className="w-5 h-5 rounded bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-[10px] flex items-center justify-center shrink-0">
               {initials}
             </div>
-            <div className="text-xs">
-              <div className="text-[10px] text-[#8CA0BD] uppercase tracking-wider font-semibold">PROFESSOR</div>
-              <div className="font-bold text-white truncate max-w-[140px] sm:max-w-[200px]">
-                {currentProfessor?.nome || 'Docente'}
-              </div>
+            <div className="text-[10px] text-left">
+              <div className="font-bold text-white truncate">{currentProfessor?.nome || 'Docente'}</div>
             </div>
-          </div>
+          </button>
 
-          <div className="flex items-center gap-2">
-            {/* Turma Selector */}
+          <div className="flex items-center gap-1">
             <div className="relative">
               <select
                 value={selectedTurmaId}
                 onChange={(e) => onSelectTurma(e.target.value)}
-                className="appearance-none bg-[var(--color-surface)] border border-white/10 text-white text-xs font-medium rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:border-[var(--color-primary)] cursor-pointer"
+                className="appearance-none bg-[var(--color-surface)] border border-white/10 text-white text-[10px] font-medium rounded-lg pl-2 pr-6 py-1 focus:outline-none cursor-pointer"
               >
-                {turmas.length === 0 && <option value="">Nenhuma turma cadastrada</option>}
-                {turmas.map(t => (
-                  <option key={t.id} value={t.id}>
-                    {t.nome} ({t.semestre})
-                  </option>
+                {turmas.length === 0 && <option value="">Nenhuma</option>}
+                {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
+                  <option key={t.id} value={t.id}>{t.nome}</option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-2.5 top-2.5 w-4 h-4 text-[#8CA0BD] pointer-events-none" />
+              <ChevronDown className="absolute right-1 top-1.5 w-3 h-3 text-[#8CA0BD] pointer-events-none" />
             </div>
 
-            {/* Sound Toggle */}
-            <button
-              onClick={onToggleSound}
-              className={`p-2 rounded-xl border transition-colors ${
-                soundEnabled
-                  ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)]/30 text-[var(--color-primary)]'
-                  : 'bg-[var(--color-surface)] border-white/5 text-[#8CA0BD]'
-              }`}
-              title={soundEnabled ? 'Som ligado' : 'Som desligado'}
-            >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            <button onClick={onToggleSound} className={`p-1.5 rounded-lg border transition-colors ${soundEnabled ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)]/30 text-[var(--color-primary)]' : 'bg-[var(--color-surface)] border-white/5 text-[#8CA0BD]'}`}>
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
             </button>
 
-            {/* Logout */}
-            <button
-              onClick={onLogout}
-              className="p-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors"
-              title="Sair do Sistema"
-            >
-              <LogOut className="w-4 h-4" />
+            <button onClick={onOpenSettings} className="p-1.5 rounded-lg bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white" title="Ajustes">
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+            <button onClick={onOpenHelp} className="p-1.5 rounded-lg bg-[var(--color-surface)] border border-white/5 text-[#8CA0BD] hover:text-white" title="Ajuda">
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+
+            <button onClick={onLogout} className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400" title="Sair">
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

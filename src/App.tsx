@@ -351,10 +351,10 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         />
       )}
 
-      <div className="flex-1 flex max-w-7xl mx-auto w-full pb-20 lg:pb-0">
+      <div className="flex-1 flex max-w-7xl mx-auto w-full pb-20 lg:pb-0 sm:px-4 lg:px-8">
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 p-2 sm:p-4 lg:p-6 overflow-y-auto w-full">
           {activeTab === 'chamada' && (
             <ChamadaPage
               turmas={turmas}

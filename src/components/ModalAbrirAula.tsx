@@ -248,7 +248,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
               onChange={(e) => setTurmaId(e.target.value)}
               className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
             >
-              {turmas.map(t => (
+              {[...turmas].sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
                 <option key={t.id} value={t.id}>{t.nome} - {t.semestre}</option>
               ))}
             </select>
