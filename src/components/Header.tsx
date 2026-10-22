@@ -70,18 +70,18 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="w-5 h-5 rounded-md bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-[10px] flex items-center justify-center shrink-0">
               {initials}
             </div>
-            <div className="text-left font-bold text-white text-[11px] truncate">
+            <div className="text-left font-bold text-white text-xs truncate">
               {currentProfessor?.nome || 'Docente'}
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-3 h-full text-white font-medium shadow-sm flex-1">
+          <div className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-3 h-full text-white font-bold text-xs shadow-sm flex-1">
             <span className="text-[#8CA0BD] text-[10px] uppercase font-semibold whitespace-nowrap">Turma:</span>
             <div className="relative w-full">
               <select
                 value={selectedTurmaId}
                 onChange={(e) => onSelectTurma(e.target.value)}
-                className="appearance-none bg-transparent text-white text-xs font-bold pl-1 pr-5 py-0 focus:outline-none cursor-pointer w-full"
+                className="appearance-none bg-transparent text-white font-bold pl-1 pr-5 py-0 focus:outline-none cursor-pointer w-full"
               >
                 {turmas.length === 0 && <option value="">Nenhuma</option>}
                 {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
