@@ -149,7 +149,6 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     if (!window.confirm('Deseja realmente encerrar esta chamada? Alunos sem registro receberão falta (ou justificada se houver atestado).')) return;
     try {
       setActionError(null);
-      // Uma única transação no banco: não depende da lista que está na tela
       await dbOps.encerrarChamadaRpc(activeChamada.id);
     } catch (err: any) {
       console.error('Erro ao encerrar chamada:', err);
@@ -157,8 +156,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     }
   };
 
-  // Camera QR scanner: o efeito só recria a câmera quando liga/desliga ou troca de chamada.
-  // Os valores que mudam a todo momento (alunos, período) ficam em um ref.
+  // Camera QR scanner
   const scanCtx = useRef({ activeChamadaId: '', periodos: ['1a'] as ('1a' | '2a')[], alunos: turmaAlunosList, professorId: currentProfessor?.id, playChime });
   scanCtx.current = {
     activeChamadaId: activeChamada?.id || '',
@@ -179,7 +177,6 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
       async (decodedText) => {
         const texto = decodedText.trim();
         const agora = Date.now();
-        // Ignora a mesma leitura repetida em sequência
         if (texto === ultimoScan.current.texto && agora - ultimoScan.current.em < 3000) return;
         ultimoScan.current = { texto, em: agora };
 
@@ -212,7 +209,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   }, [scanning, activeChamadaId, chamadaAbertaAgora]);
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-6 pb-24">
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 shrink-0" />
@@ -220,289 +217,341 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         </div>
       )}
 
-      {/* Real-Time Student Search Bar */}
-      <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-4 shadow-xl flex flex-col sm:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-[#8CA0BD]" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar aluno por nome ou RA em tempo real..."
-            className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-3 text-[#8CA0BD] hover:text-white"
-              title="Limpar busca"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-        <div className="text-xs text-[#8CA0BD] whitespace-nowrap">
-          Alunos na turma: <b className="text-white">{filteredAlunos.length}</b> / {turmaAlunosList.length}
-        </div>
-      </div>
+      {/* Desktop 2-Column Grid (lg:grid-cols-12) with balanced heights (h-full) and refined spacing (p-6, gap-6) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        
+        {/* Left Column (lg:col-span-5): Class Configuration & Controls Panel */}
+        <div className="lg:col-span-5 flex flex-col">
+          <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-6 shadow-xl flex-1 flex flex-col justify-between space-y-6">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider">PAINEL DA AULA</div>
+                <div className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+                  isAberta ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                }`}>
+                  {isAberta ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> : <Lock className="w-3 h-3" />}
+                  <span>{isAberta ? 'Aberta' : 'Fechada'}</span>
+                </div>
+              </div>
 
-      {/* Class Card */}
-      <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1">TÍTULO DA AULA</div>
-            <input
-              key={`${activeChamada?.id || 'nenhuma'}-${activeChamada?.titulo || ''}`}
-              type="text"
-              defaultValue={activeChamada?.titulo || disciplinaObj?.nome || 'Aula sem título'}
-              onBlur={async (e) => {
-                const novo = e.target.value.trim();
-                if (activeChamada && novo && novo !== (activeChamada.titulo || '')) {
-                  try {
-                    await dbOps.atualizarChamada(activeChamada.id, { titulo: novo });
-                  } catch (err: any) {
-                    setActionError(err.message || 'Erro ao salvar o título da aula.');
-                  }
-                }
-              }}
-              className="text-xl sm:text-2xl font-bold bg-transparent text-white border-b border-transparent hover:border-white/20 focus:border-[#00BFA6] focus:outline-none w-full max-w-md pb-1"
-            />
-            <div className="flex items-center gap-3 mt-2 text-xs text-[#8CA0BD]">
-              <span>Docente: <b className="text-white">{docenteObj?.nome || currentProfessor?.nome || 'N/A'}</b></span>
-              <span>•</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#00BFA6]/10 text-[#00BFA6] border border-[#00BFA6]/20 font-medium">
-                {disciplinaObj?.nome || 'Disciplina'}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
-              isAberta ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
-            }`}>
-              {isAberta ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> : <Lock className="w-3 h-3" />}
-              <span>{isAberta ? 'Aberta' : 'Fechada'}</span>
-            </div>
-
-            <button
-              onClick={onOpenModalNovaAula}
-              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
-            >
-              <Play className="w-4 h-4" />
-              <span>Configurar & Abrir Nova Aula</span>
-            </button>
-
-            {activeChamada && (
-              <>
-                <button
-                  onClick={() => setScanning(!scanning)}
-                  className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
-                >
-                  <Camera className="w-4 h-4 text-[#00BFA6]" />
-                  <span>{scanning ? 'Fechar Câmera' : 'Ler RA'}</span>
-                </button>
-
-                {isAberta && (
+              {!activeChamada ? (
+                <div className="bg-[#0B1730] border border-white/10 rounded-xl p-6 text-center space-y-4">
+                  <div className="w-12 h-12 rounded-full bg-white/5 text-[#8CA0BD] flex items-center justify-center mx-auto">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <div className="text-sm font-bold text-white">Chamada Não Iniciada</div>
+                  <p className="text-xs text-[#8CA0BD] leading-relaxed max-w-xs mx-auto">
+                    Nenhuma aula ativa para esta turma no momento. Clique abaixo para configurar.
+                  </p>
                   <button
-                    onClick={() => setShowQr(v => !v)}
-                    className={`py-2.5 px-4 rounded-xl border text-xs font-medium transition-colors flex items-center gap-2 ${
-                      showQr ? 'bg-[#00BFA6]/15 border-[#00BFA6]/50 text-[#00BFA6]' : 'bg-white/5 border-white/10 text-white hover:bg-white/10'
-                    }`}
+                    onClick={onOpenModalNovaAula}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
                   >
-                    <QrCode className="w-4 h-4 text-[#00BFA6]" />
-                    <span>{showQr ? 'Ocultar QR' : 'QR Code Dinâmico'}</span>
+                    <Play className="w-4 h-4" />
+                    <span>Configurar & Abrir Nova Aula</span>
                   </button>
-                )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider mb-1">TÍTULO DA AULA</div>
+                    <input
+                      key={`${activeChamada?.id || 'nenhuma'}-${activeChamada?.titulo || ''}`}
+                      type="text"
+                      defaultValue={activeChamada?.titulo || disciplinaObj?.nome || 'Aula sem título'}
+                      onBlur={async (e) => {
+                        const novo = e.target.value.trim();
+                        if (activeChamada && novo && novo !== (activeChamada.titulo || '')) {
+                          try {
+                            await dbOps.atualizarChamada(activeChamada.id, { titulo: novo });
+                          } catch (err: any) {
+                            setActionError(err.message || 'Erro ao salvar o título da aula.');
+                          }
+                        }
+                      }}
+                      className="text-base sm:text-lg font-bold bg-transparent text-white border-b border-transparent hover:border-white/20 focus:border-[#00BFA6] focus:outline-none w-full pb-1"
+                    />
+                    <div className="flex items-center gap-2 mt-2 text-xs text-[#8CA0BD] flex-wrap">
+                      <span>Docente: <b className="text-white">{docenteObj?.nome || currentProfessor?.nome || 'N/A'}</b></span>
+                      <span>•</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#00BFA6]/10 text-[#00BFA6] border border-[#00BFA6]/20 font-medium">
+                        {disciplinaObj?.nome || 'Disciplina'}
+                      </span>
+                    </div>
+                  </div>
 
-                <button
-                  onClick={() => onNavigateToTelao(activeChamada.id)}
-                  className="py-2.5 px-4 rounded-xl bg-[#0F1B33] border border-[#00BFA6]/40 text-[#00BFA6] font-medium text-xs hover:bg-[#00BFA6]/10 transition-colors flex items-center gap-2"
-                >
-                  <Tv className="w-4 h-4" />
-                  <span>Telão</span>
-                </button>
-              </>
-            )}
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-white/5">
+                    <button
+                      onClick={onOpenModalNovaAula}
+                      className="py-2 px-3.5 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                    >
+                      <Play className="w-3.5 h-3.5 text-[#00BFA6]" />
+                      <span>Nova Aula</span>
+                    </button>
+                    <button
+                      onClick={() => setScanning(!scanning)}
+                      className="py-2 px-3.5 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-[#00BFA6]" />
+                      <span>{scanning ? 'Fechar Câmera' : 'Ler RA'}</span>
+                    </button>
+                    {isAberta && (
+                      <button
+                        onClick={() => setShowQr(v => !v)}
+                        className={`py-2 px-3.5 rounded-xl border text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                          showQr ? 'bg-[#00BFA6]/15 border-[#00BFA6]/50 text-[#00BFA6]' : 'bg-white/5 border-white/10 text-white hover:bg-white/10'
+                        }`}
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-[#00BFA6]" />
+                        <span>{showQr ? 'Ocultar QR' : 'QR Code'}</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => onNavigateToTelao(activeChamada.id)}
+                      className="py-2 px-3.5 rounded-xl bg-[#0F1B33] border border-[#00BFA6]/40 text-[#00BFA6] font-medium text-xs hover:bg-[#00BFA6]/10 transition-colors flex items-center gap-1.5"
+                    >
+                      <Tv className="w-3.5 h-3.5" />
+                      <span>Telão</span>
+                    </button>
+                  </div>
+
+                  {/* Scanner reader container */}
+                  {scanning && (
+                    <div className="bg-[#0B1730] p-3 rounded-xl border border-white/10 space-y-2">
+                      <div id="reader" className="w-full overflow-hidden rounded-lg"></div>
+                      {scannerError && <div className="text-xs text-red-400 text-center">{scannerError}</div>}
+                    </div>
+                  )}
+
+                  {/* QR dinâmico embutido */}
+                  {showQr && activeChamada && isAberta && (
+                    <div className="bg-[#0B1730] p-4 rounded-xl border border-[#00BFA6]/30 space-y-2">
+                      <div className="text-center text-xs text-[#8CA0BD]">
+                        QR do período <span className="text-[#00BFA6] font-bold uppercase">{periodo === 'integral' ? 'Integral' : periodo}</span>
+                      </div>
+                      <QrDinamicoPanel chamada={activeChamada} periodo={periodo} tamanho={200} />
+                    </div>
+                  )}
+
+                  {/* Period Selector & Quick Actions */}
+                  <div className="pt-3 border-t border-white/5 space-y-3">
+                    <div className="flex items-center gap-1.5 bg-[#0B1730] p-1.5 rounded-xl border border-white/5">
+                      <button
+                        onClick={() => setPeriodo('1a')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                          periodo === '1a' ? 'bg-[#00BFA6] text-[#050B1E] shadow' : 'text-[#8CA0BD] hover:text-white'
+                        }`}
+                      >
+                        1ª Aula
+                      </button>
+                      <button
+                        onClick={() => setPeriodo('2a')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                          periodo === '2a' ? 'bg-[#38BDF8] text-[#050B1E] shadow' : 'text-[#8CA0BD] hover:text-white'
+                        }`}
+                      >
+                        2ª Aula
+                      </button>
+                      <button
+                        onClick={() => setPeriodo('integral')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                          periodo === 'integral' ? 'bg-[#F97316] text-[#050B1E] shadow' : 'text-[#8CA0BD] hover:text-white'
+                        }`}
+                      >
+                        Integral
+                      </button>
+                    </div>
+
+                    {isAberta && (
+                      <div className="flex items-center gap-2 flex-wrap justify-between">
+                        <button
+                          onClick={handleMarcarTodos}
+                          className="py-2 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium hover:bg-emerald-500/25 transition-colors"
+                        >
+                          ✓ Marcar Todos
+                        </button>
+                        <button
+                          onClick={handleZerar}
+                          className="py-2 px-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/25 transition-colors"
+                        >
+                          ✕ Zerar
+                        </button>
+                        <button
+                          onClick={handleEncerrarChamada}
+                          className="py-2 px-3.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors shadow"
+                        >
+                          Encerrar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Scanner reader container */}
-        {scanning && (
-          <div className="bg-[#0B1730] p-4 rounded-2xl border border-white/10 max-w-md mx-auto space-y-3">
-            <div id="reader" className="w-full overflow-hidden rounded-xl"></div>
-            {scannerError && <div className="text-xs text-red-400 text-center">{scannerError}</div>}
-          </div>
-        )}
-
-        {/* QR dinâmico embutido (mesmo componente do Telão) */}
-        {showQr && activeChamada && isAberta && (
-          <div className="bg-[#0B1730] p-5 rounded-2xl border border-[#00BFA6]/30 space-y-3">
-            <div className="text-center text-xs text-[#8CA0BD]">
-              QR do período <span className="text-[#00BFA6] font-bold uppercase">{periodo === 'integral' ? 'Integral (1ª + 2ª)' : periodo}</span> — troque o período logo abaixo.
-            </div>
-            <QrDinamicoPanel chamada={activeChamada} periodo={periodo} tamanho={240} />
-          </div>
-        )}
-
-        {/* Period Selector */}
-        {activeChamada && (
-          <div className="pt-2 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2 bg-[#0B1730] p-1.5 rounded-2xl border border-white/5 w-full sm:w-auto">
-              <button
-                onClick={() => setPeriodo('1a')}
-                className={`flex-1 sm:flex-initial py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-                  periodo === '1a' ? 'bg-[#00BFA6] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
-                }`}
-              >
-                1ª Aula
-              </button>
-              <button
-                onClick={() => setPeriodo('2a')}
-                className={`flex-1 sm:flex-initial py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-                  periodo === '2a' ? 'bg-[#38BDF8] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
-                }`}
-              >
-                2ª Aula
-              </button>
-              <button
-                onClick={() => setPeriodo('integral')}
-                className={`flex-1 sm:flex-initial py-2 px-4 rounded-xl text-xs font-semibold transition-all ${
-                  periodo === 'integral' ? 'bg-[#F97316] text-[#050B1E] shadow-md' : 'text-[#8CA0BD] hover:text-white'
-                }`}
-              >
-                Chamada Integral
-              </button>
+        {/* Right Column (lg:col-span-7): Student Search & Attendance Table with Faded Preview when Closed */}
+        <div className="lg:col-span-7 flex flex-col">
+          <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-6 shadow-xl flex-1 flex flex-col space-y-5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-sm font-bold text-white flex items-center gap-2">
+                <span>Alunos da Turma</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--color-primary)]/15 text-[var(--color-primary)] font-mono text-xs font-bold">
+                  {filteredAlunos.length} / {turmaAlunosList.length}
+                </span>
+              </div>
+              <div className="text-xs text-[#8CA0BD]">
+                Período: <span className="text-[#00BFA6] font-bold uppercase">{periodo}</span>
+              </div>
             </div>
 
-            {isAberta && (
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            {/* Real-Time Student Search Bar */}
+            <div className="relative w-full">
+              <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-[#8CA0BD]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar aluno por nome ou RA em tempo real..."
+                className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
+              />
+              {searchQuery && (
                 <button
-                  onClick={handleMarcarTodos}
-                  className="py-2 px-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium hover:bg-emerald-500/25 transition-colors"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-3 text-[#8CA0BD] hover:text-white"
+                  title="Limpar busca"
                 >
-                  ✓ Marcar Todos (P)
+                  <X className="w-4 h-4" />
                 </button>
-                <button
-                  onClick={handleZerar}
-                  className="py-2 px-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/25 transition-colors"
-                >
-                  ✕ Zerar
-                </button>
-                <button
-                  onClick={handleEncerrarChamada}
-                  className="py-2 px-4 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors shadow-lg"
-                >
-                  Encerrar Chamada
-                </button>
+              )}
+            </div>
+
+            {!activeChamada ? (
+              <div className="space-y-4 flex-1 flex flex-col justify-center">
+                <div className="bg-[#0B1730]/60 border border-white/5 rounded-xl p-5 text-center space-y-2">
+                  <div className="text-xs font-medium text-[#8CA0BD]">
+                    Inicie uma aula ao lado para registrar e gerenciar presenças em tempo real.
+                  </div>
+                </div>
+
+                {/* Faded Preview of Table Rows to give visual life */}
+                <div className="relative opacity-30 select-none pointer-events-none overflow-hidden rounded-xl border border-white/5">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 text-[11px] font-semibold text-[#8CA0BD] uppercase tracking-wider bg-[#0B1730]">
+                        <th className="py-2.5 px-3">RA</th>
+                        <th className="py-2.5 px-3">Nome do Aluno</th>
+                        <th className="py-2.5 px-3 text-center">1ª Aula</th>
+                        <th className="py-2.5 px-3 text-center">2ª Aula</th>
+                        <th className="py-2.5 px-3 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5 bg-[#0B1730]/30">
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <tr key={i}>
+                          <td className="py-3 px-3 font-mono text-xs text-[#8CA0BD]">1292{i}456</td>
+                          <td className="py-3 px-3 font-medium text-white text-xs">Exemplo de Estudante de Medicina {i}</td>
+                          <td className="py-3 px-3 text-center">
+                            <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-white/50 text-[10px]">PEND</span>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-white/50 text-[10px]">PEND</span>
+                          </td>
+                          <td className="py-3 px-3 text-right space-x-1">
+                            <span className="inline-block px-2 py-1 rounded bg-white/10 text-white/50 text-[10px]">P</span>
+                            <span className="inline-block px-2 py-1 rounded bg-white/10 text-white/50 text-[10px]">F</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[520px] overflow-y-auto pr-1 flex-1">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-[#0F1B33] z-10">
+                    <tr className="border-b border-white/10 text-[11px] font-semibold text-[#8CA0BD] uppercase tracking-wider">
+                      <th className="py-2.5 px-3">RA</th>
+                      <th className="py-2.5 px-3">Nome</th>
+                      <th className="py-2.5 px-3 text-center">1ª Aula</th>
+                      <th className="py-2.5 px-3 text-center">2ª Aula</th>
+                      <th className="py-2.5 px-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {filteredAlunos.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-xs text-[#8CA0BD]">
+                          Nenhum aluno encontrado.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredAlunos.map((aluno) => {
+                        const pres1 = presencas.find(p => p.chamada_id === activeChamada.id && p.aluno_id === aluno.id && p.periodo === '1a');
+                        const pres2 = presencas.find(p => p.chamada_id === activeChamada.id && p.aluno_id === aluno.id && p.periodo === '2a');
+
+                        return (
+                          <tr key={aluno.id} className="hover:bg-white/[0.02] transition-colors">
+                            <td className="py-2.5 px-3 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
+                            <td className="py-2.5 px-3 font-medium text-white text-xs truncate max-w-[160px]">{aluno.nome}</td>
+                            <td className="py-2.5 px-3 text-center">
+                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                                pres1?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
+                                pres1?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
+                                'bg-red-500/20 text-red-400'
+                              }`}>
+                                {pres1?.status ? pres1.status.toUpperCase() : 'PEND'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                                pres2?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
+                                pres2?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
+                                'bg-red-500/20 text-red-400'
+                              }`}>
+                                {pres2?.status ? pres2.status.toUpperCase() : 'PEND'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right space-x-1">
+                              <button
+                                disabled={!isAberta}
+                                onClick={() => handleSetPresenca(aluno.id, 'presente')}
+                                className="px-2 py-1 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/25 text-[10px] font-bold disabled:opacity-40"
+                                title="Presente"
+                              >
+                                P
+                              </button>
+                              <button
+                                disabled={!isAberta}
+                                onClick={() => handleSetPresenca(aluno.id, 'falta')}
+                                className="px-2 py-1 rounded bg-red-500/10 text-red-400 hover:bg-red-500/25 text-[10px] font-bold disabled:opacity-40"
+                                title="Falta"
+                              >
+                                F
+                              </button>
+                              <button
+                                disabled={!isAberta}
+                                onClick={() => handleSetPresenca(aluno.id, 'justificada')}
+                                className="px-2 py-1 rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/25 text-[10px] font-bold disabled:opacity-40"
+                                title="Justificada"
+                              >
+                                J
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
-        )}
+        </div>
+
       </div>
-
-      {/* Alunos Attendance List */}
-      {!activeChamada ? (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-12 text-center space-y-4 shadow-xl">
-          <div className="w-16 h-16 rounded-full bg-white/5 text-[#8CA0BD] flex items-center justify-center mx-auto">
-            <Lock className="w-8 h-8" />
-          </div>
-          <h2 className="text-xl font-bold">Chamada Não Iniciada</h2>
-          <p className="text-sm text-[#8CA0BD] max-w-md mx-auto leading-relaxed">
-            O QR Code fica oculto por segurança quando a chamada está fechada. Clique no botão abaixo para configurar e iniciar a aula da turma.
-          </p>
-          <button
-            onClick={onOpenModalNovaAula}
-            className="py-3 px-6 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-sm shadow-lg hover:opacity-95 transition-all inline-flex items-center gap-2"
-          >
-            <Play className="w-4 h-4" />
-            <span>Nova Aula</span>
-          </button>
-        </div>
-      ) : (
-        <div className="bg-[#0F1B33] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-bold">
-              Alunos da Turma ({filteredAlunos.length} listados)
-            </div>
-            <div className="text-xs text-[#8CA0BD]">
-              Período ativo: <span className="text-[#00BFA6] font-bold uppercase">{periodo}</span>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                  <th className="py-3 px-4">RA</th>
-                  <th className="py-3 px-4">Nome do Aluno</th>
-                  <th className="py-3 px-4 text-center">Status 1ª Aula</th>
-                  <th className="py-3 px-4 text-center">Status 2ª Aula</th>
-                  <th className="py-3 px-4 text-right">Ações Rápidas</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {filteredAlunos.map((aluno) => {
-                  const pres1 = presencas.find(p => p.chamada_id === activeChamada.id && p.aluno_id === aluno.id && p.periodo === '1a');
-                  const pres2 = presencas.find(p => p.chamada_id === activeChamada.id && p.aluno_id === aluno.id && p.periodo === '2a');
-
-                  return (
-                    <tr key={aluno.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="py-3 px-4 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
-                      <td className="py-3 px-4 font-medium text-white">{aluno.nome}</td>
-                      <td className="py-3 px-4 text-center">
-                        <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold ${
-                          pres1?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
-                          pres1?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
-                          'bg-red-500/20 text-red-400'
-                        }`}>
-                          {pres1?.status ? pres1.status.toUpperCase() : 'PENDENTE'}
-                          {pres1?.origem && <span className="text-[9px] opacity-75 ml-1">({pres1.origem})</span>}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold ${
-                          pres2?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
-                          pres2?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
-                          'bg-red-500/20 text-red-400'
-                        }`}>
-                          {pres2?.status ? pres2.status.toUpperCase() : 'PENDENTE'}
-                          {pres2?.origem && <span className="text-[9px] opacity-75 ml-1">({pres2.origem})</span>}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-1.5">
-                        <button
-                          disabled={!isAberta}
-                          onClick={() => handleSetPresenca(aluno.id, 'presente')}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/25 text-xs font-bold disabled:opacity-40"
-                          title="Presente"
-                        >
-                          P
-                        </button>
-                        <button
-                          disabled={!isAberta}
-                          onClick={() => handleSetPresenca(aluno.id, 'falta')}
-                          className="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25 text-xs font-bold disabled:opacity-40"
-                          title="Falta"
-                        >
-                          F
-                        </button>
-                        <button
-                          disabled={!isAberta}
-                          onClick={() => handleSetPresenca(aluno.id, 'justificada')}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/25 text-xs font-bold disabled:opacity-40"
-                          title="Justificada"
-                        >
-                          J
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
