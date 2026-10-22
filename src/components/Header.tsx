@@ -81,7 +81,7 @@ export const Header: React.FC<HeaderProps> = ({
               <select
                 value={selectedTurmaId}
                 onChange={(e) => onSelectTurma(e.target.value)}
-                className="appearance-none bg-transparent text-white text-xs font-bold pl-1 pr-5 py-0 focus:outline-none cursor-pointer w-full"
+                className="appearance-none bg-transparent text-white text-[11px] font-bold pl-1 pr-5 py-0 focus:outline-none cursor-pointer w-full"
               >
                 {turmas.length === 0 && <option value="">Nenhuma</option>}
                 {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
@@ -95,8 +95,11 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Row 3: Actions */}
-        <div className="flex items-center gap-1.5 justify-between pt-1 border-t border-white/10">
+        {/* Row 3: Actions (Hidden on mobile, md:flex) */}
+        <div className="flex items-center justify-between pt-1 border-t border-white/10 md:hidden">
+          <BotaoInstalarCabecalho />
+        </div>
+        <div className="hidden md:flex items-center gap-1.5 justify-between pt-1 border-t border-white/10">
           <BotaoInstalarCabecalho />
           <div className="flex items-center gap-1.5">
             <button onClick={onSearchClick} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm" title="Busca">

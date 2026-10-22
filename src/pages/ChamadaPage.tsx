@@ -413,8 +413,8 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar aluno por nome ou RA em tempo real..."
-                className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
+                placeholder="Buscar por nome ou RA..."
+                className="w-full bg-[#0B1730] border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[#00BFA6]"
               />
               {searchQuery && (
                 <button
@@ -431,7 +431,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
               <div className="space-y-4 flex-1 flex flex-col justify-center">
                 <div className="bg-[#0B1730]/60 border border-white/5 rounded-xl p-5 text-center space-y-2">
                   <div className="text-xs font-medium text-[#8CA0BD]">
-                    Inicie uma aula ao lado para registrar e gerenciar presenças em tempo real.
+                    Inicie uma aula acima para registrar e gerenciar presenças em tempo real.
                   </div>
                 </div>
 
