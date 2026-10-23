@@ -9,6 +9,7 @@ import { ModalAbrirAula } from './components/ModalAbrirAula';
 import { ModalAjuda } from './components/ModalAjuda';
 import { ModalMeuPerfil } from './components/ModalMeuPerfil';
 
+import { VisaoGeralPage } from './pages/VisaoGeralPage';
 import { ChamadaPage } from './pages/ChamadaPage';
 import { NotasPage } from './pages/NotasPage';
 import { RelatoriosPage } from './pages/RelatoriosPage';
@@ -220,7 +221,7 @@ interface PainelProps {
 }
 
 function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
-  const [activeTab, setActiveTab] = useState<TabType>('chamada');
+  const [activeTab, setActiveTab] = useState<TabType>('visao_geral');
   const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
@@ -354,6 +355,21 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <main className="flex-1 p-2 sm:p-4 lg:p-6 overflow-y-auto w-full">
+          {activeTab === 'visao_geral' && (
+            <VisaoGeralPage
+              turmas={turmas}
+              selectedTurmaId={selectedTurmaId}
+              alunos={alunos}
+              turmaAlunos={turmaAlunos}
+              chamadas={chamadas}
+              presencas={presencas}
+              notas={notas}
+              atividades={atividades}
+              onSelectTab={setActiveTab}
+              onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
+            />
+          )}
+
           {activeTab === 'chamada' && (
             <ChamadaPage
               turmas={turmas}

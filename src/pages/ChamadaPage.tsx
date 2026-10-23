@@ -240,7 +240,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         
         {/* Left Column (lg:col-span-5): Class Configuration & Controls Panel */}
         <div className="lg:col-span-5 flex flex-col">
-          <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-6 shadow-xl flex-1 flex flex-col justify-between space-y-6">
+          <div className={`bg-[#0F1B33] border border-white/10 rounded-2xl p-6 shadow-xl flex flex-col space-y-6 ${!activeChamada ? 'lg:flex-initial' : 'flex-1 justify-between'}`}>
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider">PAINEL DA AULA</div>
@@ -448,38 +448,41 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
             {!activeChamada ? (
               <div className="space-y-4 flex-1 flex flex-col justify-center">
-                <div className="bg-[#0B1730]/60 border border-white/5 rounded-xl p-5 text-center space-y-2">
-                  <div className="text-xs font-medium text-[#8CA0BD]">
-                    Inicie uma aula acima para registrar e gerenciar presenças em tempo real.
+                <div className="bg-[#0B1730]/80 border border-white/10 rounded-xl p-5 text-center space-y-2">
+                  <div className="text-xs font-semibold text-white/90">
+                    Inicie uma aula para registrar presenças.
                   </div>
                 </div>
 
-                {/* Faded Preview of Table Rows to give visual life */}
-                <div className="relative opacity-50 select-none pointer-events-none overflow-hidden rounded-xl border border-white/5">
+                {/* Faded Preview of Table Rows with higher contrast */}
+                <div className="relative opacity-75 select-none pointer-events-none overflow-hidden rounded-xl border border-white/10">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-white/10 text-[11px] font-semibold text-[#8CA0BD] uppercase tracking-wider bg-[#0B1730]">
-                        <th className="py-2.5 px-3">RA</th>
-                        <th className="py-2.5 px-3">Nome do Aluno</th>
-                        <th className="py-2.5 px-3 text-center">1ª Aula</th>
-                        <th className="py-2.5 px-3 text-center">2ª Aula</th>
-                        <th className="py-2.5 px-3 text-right">Ações</th>
+                      <tr className="border-b border-white/15 text-[11px] font-semibold text-white/80 uppercase tracking-wider bg-[#0B1730]">
+                        <th className="py-3 px-3">RA</th>
+                        <th className="py-3 px-3">Nome do Aluno</th>
+                        <th className="py-3 px-3 text-center">1ª Aula</th>
+                        <th className="py-3 px-3 text-center">2ª Aula</th>
+                        <th className="py-3 px-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5 bg-[#0B1730]/30">
+                    <tbody className="divide-y divide-white/10 bg-[#0B1730]/50">
                       {[1, 2, 3, 4, 5].map((i) => (
                         <tr key={i}>
-                          <td className="py-3 px-3 font-mono text-xs text-[#8CA0BD]">1292{i}456</td>
-                          <td className="py-3 px-3 font-medium text-white/60 text-xs">Exemplo de Estudante de Medicina {i}</td>
-                          <td className="py-3 px-3 text-center">
-                            <span className="inline-block px-2 py-0.5 rounded bg-white/5 text-white/40 text-[10px]">PEND</span>
+                          <td className="py-3.5 px-3 font-mono text-xs text-white/80">1292{i}456</td>
+                          <td className="py-3.5 px-3 font-medium text-white/90 text-xs">Exemplo de Estudante de Medicina {i}</td>
+                          <td className="py-3.5 px-3 text-center">
+                            <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-white/80 text-[10px] font-bold">PEND</span>
                           </td>
-                          <td className="py-3 px-3 text-center">
-                            <span className="inline-block px-2 py-0.5 rounded bg-white/5 text-white/40 text-[10px]">PEND</span>
+                          <td className="py-3.5 px-3 text-center">
+                            <span className="inline-block px-2 py-0.5 rounded bg-white/10 text-white/80 text-[10px] font-bold">PEND</span>
                           </td>
-                          <td className="py-3 px-3 text-right space-x-1">
-                            <span className="inline-block px-2 py-1 rounded bg-white/5 text-white/40 text-[10px]">P</span>
-                            <span className="inline-block px-2 py-1 rounded bg-white/5 text-white/40 text-[10px]">F</span>
+                          <td className="py-3.5 px-3 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <span className="inline-block w-9 h-9 rounded-lg bg-white/10 text-white/70 text-xs font-bold flex items-center justify-center">P</span>
+                              <span className="inline-block w-9 h-9 rounded-lg bg-white/10 text-white/70 text-xs font-bold flex items-center justify-center">F</span>
+                              <span className="inline-block w-9 h-9 rounded-lg bg-white/10 text-white/70 text-xs font-bold flex items-center justify-center">J</span>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -492,11 +495,11 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 <table className="w-full text-left text-sm">
                   <thead className="sticky top-0 bg-[#0F1B33] z-10">
                     <tr className="border-b border-white/10 text-[11px] font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                      <th className="py-2.5 px-3">RA</th>
-                      <th className="py-2.5 px-3">Nome</th>
-                      <th className="py-2.5 px-3 text-center">1ª Aula</th>
-                      <th className="py-2.5 px-3 text-center">2ª Aula</th>
-                      <th className="py-2.5 px-3 text-right">Ações</th>
+                      <th className="py-3 px-3">RA</th>
+                      <th className="py-3 px-3">Nome</th>
+                      <th className="py-3 px-3 text-center">1ª Aula</th>
+                      <th className="py-3 px-3 text-center">2ª Aula</th>
+                      <th className="py-3 px-3 text-right">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
@@ -513,9 +516,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
                         return (
                           <tr key={aluno.id} className="hover:bg-white/[0.02] transition-colors">
-                            <td className="py-2.5 px-3 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
-                            <td className="py-2.5 px-3 font-medium text-white text-xs truncate max-w-[160px]">{aluno.nome}</td>
-                            <td className="py-2.5 px-3 text-center">
+                            <td className="py-3.5 px-3 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
+                            <td className="py-3.5 px-3 font-medium text-white text-xs truncate max-w-[160px]">{aluno.nome}</td>
+                            <td className="py-3.5 px-3 text-center">
                               <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
                                 pres1?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
                                 pres1?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
@@ -524,7 +527,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                                 {pres1?.status ? pres1.status.toUpperCase() : 'PEND'}
                               </span>
                             </td>
-                            <td className="py-2.5 px-3 text-center">
+                            <td className="py-3.5 px-3 text-center">
                               <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
                                 pres2?.status === 'presente' ? 'bg-emerald-500/20 text-emerald-400' :
                                 pres2?.status === 'justificada' ? 'bg-amber-500/20 text-amber-400' :
@@ -533,31 +536,33 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                                 {pres2?.status ? pres2.status.toUpperCase() : 'PEND'}
                               </span>
                             </td>
-                            <td className="py-2.5 px-3 text-right space-x-1">
-                              <button
-                                disabled={!isAberta}
-                                onClick={() => handleSetPresenca(aluno.id, 'presente')}
-                                className="px-2 py-1 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/25 text-[10px] font-bold disabled:opacity-40"
-                                title="Presente"
-                              >
-                                P
-                              </button>
-                              <button
-                                disabled={!isAberta}
-                                onClick={() => handleSetPresenca(aluno.id, 'falta')}
-                                className="px-2 py-1 rounded bg-red-500/10 text-red-400 hover:bg-red-500/25 text-[10px] font-bold disabled:opacity-40"
-                                title="Falta"
-                              >
-                                F
-                              </button>
-                              <button
-                                disabled={!isAberta}
-                                onClick={() => handleSetPresenca(aluno.id, 'justificada')}
-                                className="px-2 py-1 rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/25 text-[10px] font-bold disabled:opacity-40"
-                                title="Justificada"
-                              >
-                                J
-                              </button>
+                            <td className="py-3.5 px-3 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  disabled={!isAberta}
+                                  onClick={() => handleSetPresenca(aluno.id, 'presente')}
+                                  className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 text-xs font-bold flex items-center justify-center disabled:opacity-40 shadow-sm transition-colors"
+                                  title="Presente"
+                                >
+                                  P
+                                </button>
+                                <button
+                                  disabled={!isAberta}
+                                  onClick={() => handleSetPresenca(aluno.id, 'falta')}
+                                  className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg bg-red-500/15 border border-red-500/30 text-red-400 hover:bg-red-500/25 text-xs font-bold flex items-center justify-center disabled:opacity-40 shadow-sm transition-colors"
+                                  title="Falta"
+                                >
+                                  F
+                                </button>
+                                <button
+                                  disabled={!isAberta}
+                                  onClick={() => handleSetPresenca(aluno.id, 'justificada')}
+                                  className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500/25 text-xs font-bold flex items-center justify-center disabled:opacity-40 shadow-sm transition-colors"
+                                  title="Justificada"
+                                >
+                                  J
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
