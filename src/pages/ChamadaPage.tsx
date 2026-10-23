@@ -66,6 +66,24 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const disciplinaObj = disciplinas.find(d => d.id === activeChamada?.disciplina_id);
   const docenteObj = professores.find(p => p.id === activeChamada?.professor_id);
 
+  const turmaChamadasEncerradas = chamadas
+    .filter(c => c.turma_id === selectedTurmaId && c.status === 'encerrada')
+    .sort((a, b) => (b.data_aula || '').localeCompare(a.data_aula || ''));
+  const ultimaAula = turmaChamadasEncerradas[0];
+
+  let ultimaAulaTexto: string | null = null;
+  if (ultimaAula) {
+    const parts = (ultimaAula.data_aula || '').split('-');
+    const [ano, mes, dia] = parts;
+    const dataFmt = dia && mes ? `${dia}/${mes}` : '';
+    const presencasUltima = presencas.filter(p => p.chamada_id === ultimaAula.id);
+    const presentesCount = presencasUltima.filter(p => p.status === 'presente' || p.status === 'justificada').length;
+    const totalAlunosTurma = turmaAlunosList.length;
+    if (dataFmt) {
+      ultimaAulaTexto = `Última aula: ${dataFmt} · ${presentesCount} de ${totalAlunosTurma} presentes`;
+    }
+  }
+
   // Sound chime helper
   const playChime = () => {
     if (!soundEnabled) return;
@@ -235,21 +253,22 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
               </div>
 
               {!activeChamada ? (
-                <div className="bg-[#0B1730] border border-white/10 rounded-xl p-6 text-center space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-white/5 text-[#8CA0BD] flex items-center justify-center mx-auto">
-                    <Lock className="w-6 h-6" />
-                  </div>
-                  <div className="text-sm font-bold text-white">Chamada Não Iniciada</div>
-                  <p className="text-xs text-[#8CA0BD] leading-relaxed max-w-xs mx-auto">
-                    Nenhuma aula ativa para esta turma no momento. Clique abaixo para configurar.
-                  </p>
+                <div className="bg-[#0B1730] border border-white/10 rounded-xl p-4 sm:p-5 text-center space-y-3">
                   <button
                     onClick={onOpenModalNovaAula}
-                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
+                    className="w-full h-[52px] min-h-[52px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
                   >
-                    <Play className="w-4 h-4" />
+                    <Play className="w-5 h-5" />
                     <span>Configurar & Abrir Nova Aula</span>
                   </button>
+                  <p className="text-xs text-[#8CA0BD]">
+                    Nenhuma aula ativa para esta turma no momento.
+                  </p>
+                  {ultimaAulaTexto && (
+                    <div className="text-[11px] text-[#00BFA6] font-medium pt-2 border-t border-white/5">
+                      {ultimaAulaTexto}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -392,7 +411,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         </div>
 
         {/* Right Column (lg:col-span-7): Student Search & Attendance Table with Faded Preview when Closed */}
-        <div className="lg:col-span-7 flex flex-col">
+        <div className={`lg:col-span-7 flex flex-col ${!activeChamada ? 'hidden md:flex' : ''}`}>
           <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-6 shadow-xl flex-1 flex flex-col space-y-5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="text-sm font-bold text-white flex items-center gap-2">
