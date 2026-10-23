@@ -42,8 +42,14 @@ export const Header: React.FC<HeaderProps> = ({
     ? currentProfessor.nome.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
     : 'DOC';
 
+  const handleLogout = () => {
+    if (window.confirm('Deseja realmente sair?')) {
+      onLogout();
+    }
+  };
+
   return (
-    <header className="bg-[var(--color-bg-header)] border-b border-white/15 text-[#E6EDF7] sticky top-0 z-40 w-full overflow-hidden pt-[env(safe-area-inset-top)] shadow-lg">
+    <header className="bg-[var(--color-bg-header)] border-b border-white/15 text-[#E6EDF7] sticky top-0 z-40 w-full pt-[env(safe-area-inset-top)] shadow-lg">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 space-y-2">
         
         {/* Row 1: Title & Date/Clock */}
@@ -60,7 +66,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Professor, Turma (Fixed Height h-9) */}
+        {/* Row 2: Professor, Turma */}
         <div className="flex items-center gap-2 h-9">
           <button
             onClick={onOpenPerfil}
@@ -96,22 +102,22 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Row 3: Actions */}
-        <div className="flex items-center gap-1.5 justify-between pt-1 border-t border-white/10 overflow-x-auto pb-1">
+        <div className="flex items-center gap-1.5 justify-between pt-1 border-t border-white/10">
           <BotaoInstalarCabecalho />
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button onClick={onSearchClick} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm" title="Busca">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button onClick={onSearchClick} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm shrink-0" title="Busca">
               <Search className="w-4 h-4" />
             </button>
-            <button onClick={onToggleSound} className={`p-2 rounded-xl border transition-colors shadow-sm ${soundEnabled ? 'bg-[var(--color-primary)]/15 border-[var(--color-primary)]/40 text-[var(--color-primary)]' : 'bg-[var(--color-surface)] border-white/10 text-[#8CA0BD]'}`} title="Som">
+            <button onClick={onToggleSound} className={`p-2 rounded-xl border transition-colors shadow-sm shrink-0 ${soundEnabled ? 'bg-[var(--color-primary)]/15 border-[var(--color-primary)]/40 text-[var(--color-primary)]' : 'bg-[var(--color-surface)] border-white/10 text-[#8CA0BD]'}`} title="Som">
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
-            <button onClick={onOpenSettings} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm" title="Ajustes">
+            <button onClick={onOpenSettings} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm shrink-0" title="Ajustes">
               <Settings className="w-4 h-4" />
             </button>
-            <button onClick={onOpenHelp} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm" title="Ajuda">
+            <button onClick={onOpenHelp} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm shrink-0" title="Ajuda">
               <HelpCircle className="w-4 h-4" />
             </button>
-            <button onClick={onLogout} className="p-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors shadow-sm" title="Sair">
+            <button onClick={handleLogout} className="p-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors shadow-sm shrink-0" title="Sair">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
