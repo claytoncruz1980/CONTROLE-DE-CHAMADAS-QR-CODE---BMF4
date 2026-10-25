@@ -13,14 +13,17 @@ export const FundoSorteado: React.FC = () => {
 
   useEffect(() => {
     const savedFundo = sessionStorage.getItem('fundoSorteado');
+    const lastFundo = localStorage.getItem('ultimoFundoExibido');
     const now = Date.now();
     
     let path = '';
     if (savedFundo) {
       path = savedFundo;
     } else {
-      path = FUNDOS[Math.floor(Math.random() * FUNDOS.length)];
+      const candidates = FUNDOS.filter((f) => f !== lastFundo);
+      path = candidates[Math.floor(Math.random() * candidates.length)] || FUNDOS[0];
       sessionStorage.setItem('fundoSorteado', path);
+      localStorage.setItem('ultimoFundoExibido', path);
     }
     
     setFundo({ path, ts: now });

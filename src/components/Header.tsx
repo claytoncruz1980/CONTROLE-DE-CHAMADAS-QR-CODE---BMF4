@@ -61,9 +61,12 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="md:hidden space-y-2">
           {/* Line 1: Title + Date/Clock */}
           <div className="flex items-center justify-between gap-2">
-            <span className="font-black text-sm text-[var(--color-primary)] tracking-wide truncate">
-              CHAMADA MEDICINA - BMF4
-            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <img src="/icon.png" alt="BMF4" className="w-5 h-5 rounded-md object-contain shrink-0" />
+              <span className="font-black text-sm text-[var(--color-primary)] tracking-wide truncate">
+                CHAMADA MEDICINA - BMF4
+              </span>
+            </div>
             <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[10px] font-mono font-bold text-white shadow-sm shrink-0">
               <Calendar className="w-3 h-3 text-[var(--color-primary)]" />
               <span>{time.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>
@@ -194,9 +197,12 @@ export const Header: React.FC<HeaderProps> = ({
         {/* DESKTOP HEADER (768px+): Single line, no duplicate icons (no settings), turma name smaller */}
         <div className="hidden md:flex items-center justify-between gap-4 py-1">
           {/* Left: Title */}
-          <span className="font-black text-lg text-[var(--color-primary)] tracking-wide whitespace-nowrap">
-            CHAMADA MEDICINA - BMF4
-          </span>
+          <div className="flex items-center gap-2.5">
+            <img src="/icon.png" alt="BMF4" className="w-7 h-7 rounded-lg object-contain shrink-0 shadow-md shadow-cyan-500/20" />
+            <span className="font-black text-lg text-[var(--color-primary)] tracking-wide whitespace-nowrap">
+              CHAMADA MEDICINA - BMF4
+            </span>
+          </div>
 
           {/* Center: Professor & Turma Selector side by side */}
           <div className="flex items-center gap-3 h-9">
