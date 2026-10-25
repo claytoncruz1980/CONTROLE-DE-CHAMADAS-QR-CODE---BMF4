@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { Professor } from '../types/db';
 import { Shield, Eye, EyeOff, Tv, ArrowRight, UserCheck, Mail, Lock } from 'lucide-react';
+import { NeuralBackground } from './NeuralBackground';
 
 interface LoginScreenProps {
   onLoginSuccess: () => void;
@@ -64,13 +65,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
     }
   };
 
+
   const filteredProfs = professores.filter(p =>
     p.nome.toLowerCase().includes(searchQuery.toLowerCase()) ||
     p.email.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex flex-col justify-between p-4 sm:p-6 relative overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-[#E6EDF7] flex flex-col justify-between p-4 sm:p-6 relative overflow-x-hidden">
+      <NeuralBackground opacity={0.35} />
       {/* Top Header */}
       <div className="max-w-2xl mx-auto w-full flex items-center justify-between pt-2 pb-6">
         <div className="flex items-center gap-3">
@@ -99,7 +102,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
       </div>
 
       {/* Main Login Card */}
-      <div className="max-w-xl mx-auto w-full bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto">
+      <div className="max-w-xl mx-auto w-full bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto">
         <div className="text-center mb-6">
           <span className="inline-block px-3 py-1 rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)] text-xs font-medium mb-2 border border-[var(--color-primary)]/20">
             Acesso Restrito ao Sistema

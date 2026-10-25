@@ -50,9 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
     : 'DOC';
 
   const handleLogout = () => {
-    if (window.confirm('Deseja realmente sair?')) {
-      onLogout();
-    }
+    onLogout();
   };
 
   return (
@@ -102,14 +100,14 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Logout (min 44x44px) */}
             <button
               onClick={handleLogout}
-              className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0 shadow-sm max-lg:order-2"
+              className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0 shadow-sm max-lg:order-3 relative z-50"
               title="Sair"
             >
               <LogOut className="w-5 h-5" />
             </button>
 
             {/* Three dots menu (min 44x44px) */}
-            <div className="relative shrink-0 max-lg:order-2">
+            <div className="relative shrink-0 max-lg:order-4">
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white flex items-center justify-center shadow-sm"

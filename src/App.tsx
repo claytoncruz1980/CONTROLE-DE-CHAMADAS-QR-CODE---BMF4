@@ -28,6 +28,9 @@ import { dbOps } from './data/repository';
 import { Professor } from './types/db';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
+import { SplashScreen } from './components/SplashScreen';
+import { FundoSorteado } from './components/FundoSorteado';
+
 export default function App() {
   if (!isSupabaseConfigured) {
     return <ErrorScreen missingVars={missingSupabaseVars} />;
@@ -49,7 +52,18 @@ export default function App() {
     return <StudentCheckinPage token={checkinToken || undefined} />;
   }
 
-  return <PainelDocente />;
+  return <MainContainer />;
+}
+
+function MainContainer() {
+  const [showSplash, setShowSplash] = useState(true);
+  return (
+    <>
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      <FundoSorteado />
+      <PainelDocente />
+    </>
+  );
 }
 
 function PainelDocente() {
@@ -317,7 +331,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--color-bg-app)] text-[#E6EDF7] font-sans antialiased flex flex-col">
+    <div className="min-h-dvh bg-transparent text-[#E6EDF7] font-sans antialiased flex flex-col">
       {connectionStatus !== 'synced' && (
         <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-center text-xs font-bold sticky top-0 z-50 flex items-center justify-center gap-2 shadow-md">
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
