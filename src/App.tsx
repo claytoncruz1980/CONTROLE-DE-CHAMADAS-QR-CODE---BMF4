@@ -337,6 +337,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         connectionStatus={connectionStatus}
         onSearchClick={() => setActiveTab('docentes')}
         onOpenPerfil={() => setModalPerfilOpen(true)}
+        onAbrirAula={() => setModalAbrirAulaOpen(true)}
       />
 
       {modalPerfilOpen && (
