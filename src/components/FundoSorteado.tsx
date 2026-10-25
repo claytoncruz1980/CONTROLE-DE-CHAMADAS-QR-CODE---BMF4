@@ -17,13 +17,6 @@ export const FundoSorteado: React.FC = () => {
       ts: Date.now()
     });
     setFundo(sorteado());
-
-    // Rotate every 30 seconds
-    const interval = setInterval(() => {
-      setFundo(sorteado());
-    }, 30000);
-
-    return () => clearInterval(interval);
   }, []);
 
   if (!fundo.path) return null;
@@ -33,7 +26,7 @@ export const FundoSorteado: React.FC = () => {
       className="fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat"
       style={{ backgroundImage: `url(${fundo.path}?t=${fundo.ts})` }}
     >
-      <div className="absolute inset-0 bg-[#050B1E]/90" />
+      <div className="absolute inset-0 bg-[#0b1329]/90" />
     </div>
   );
 };

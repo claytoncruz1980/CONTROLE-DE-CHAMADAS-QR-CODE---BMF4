@@ -171,7 +171,7 @@ export const Header: React.FC<HeaderProps> = ({
               className={`lg:hidden flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold shadow-sm hover:opacity-95 transition-all min-h-[44px] shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed max-lg:order-5 ${
                 aulaAberta
                   ? 'bg-transparent border border-emerald-500/50 text-emerald-400'
-                  : 'bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E]'
+                  : 'bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#0b1329]'
               }`}
             >
               {aulaAberta ? (
