@@ -51,7 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="bg-[var(--color-bg-header)] border-b border-white/15 text-[#E6EDF7] sticky top-0 z-40 w-full pt-[env(safe-area-inset-top)] shadow-lg">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 space-y-2">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 space-y-2 max-lg:space-y-1.5 max-lg:py-1.5">
         
         {/* MOBILE HEADER (< 768px): Exactly 2 lines */}
         <div className="md:hidden space-y-2">
@@ -70,91 +70,93 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Line 2: Professor + Turma + Search + Logout + 3-dots Menu */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 max-lg:flex-wrap max-lg:items-center max-lg:gap-x-2 max-lg:gap-y-1">
             <button
               onClick={onOpenPerfil}
-              className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-2.5 h-11 hover:bg-white/5 transition-colors shadow-sm flex-1 min-w-0"
+              className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-2.5 h-11 hover:bg-white/5 transition-colors shadow-sm flex-1 min-w-0 max-lg:order-1 max-lg:flex-1 max-lg:min-w-0"
               title="Meu Perfil"
             >
               <div className="w-5 h-5 rounded-md bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-[10px] flex items-center justify-center shrink-0">
                 {initials}
               </div>
-              <div className="text-left font-semibold text-white text-[11px] truncate w-full">
+              <div className="text-left font-semibold text-white text-[11px] truncate w-full max-lg:whitespace-normal max-lg:break-words max-lg:max-w-none max-lg:overflow-visible max-lg:text-sm">
                 {currentProfessor?.nome || 'Docente'}
               </div>
             </button>
 
-            <div className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-2.5 h-11 text-white font-semibold shadow-sm flex-1 min-w-0">
-              <span className="text-[#8CA0BD] text-[10px] uppercase font-semibold shrink-0">Turma:</span>
-              <div className="relative w-full min-w-0">
-                <select
-                  value={selectedTurmaId}
-                  onChange={(e) => onSelectTurma(e.target.value)}
-                  className="appearance-none bg-transparent text-white text-[11px] font-bold pl-0.5 pr-5 py-0 focus:outline-none cursor-pointer w-full truncate"
-                >
-                  {turmas.length === 0 && <option value="">Nenhuma</option>}
-                  {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
-                    <option key={t.id} value={t.id} className="bg-[#0F1B33] text-white">
-                      {t.nome}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-0 top-1 w-3.5 h-3.5 text-[var(--color-primary)] pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Search (min 44x44px) */}
-            <button
-              onClick={onSearchClick}
-              className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white flex items-center justify-center shrink-0 shadow-sm"
-              title="Busca"
-            >
-              <Search className="w-5 h-5" />
-            </button>
-
-            {/* Logout (min 44x44px) */}
-            <button
-              onClick={handleLogout}
-              className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0 shadow-sm"
-              title="Sair"
-            >
-              <LogOut className="w-5 h-5" />
-            </button>
-
-            {/* Three dots menu (min 44x44px) */}
-            <div className="relative shrink-0">
-              <button
-                onClick={() => setIsMenuOpen(!isMenuOpen)}
-                className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white flex items-center justify-center shadow-sm"
-                title="Mais Opções"
-              >
-                <MoreVertical className="w-5 h-5" />
-              </button>
-              {isMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-[var(--color-surface)] border border-white/10 rounded-xl shadow-2xl z-50 p-1.5 space-y-1">
-                  <button
-                    onClick={() => { onToggleSound(); setIsMenuOpen(false); }}
-                    className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
+            <div className="max-lg:contents">
+              <div className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-2.5 h-11 text-white font-semibold shadow-sm flex-1 min-w-0 max-lg:order-3 max-lg:basis-full max-lg:w-full max-lg:text-sm">
+                <span className="text-[#8CA0BD] text-[10px] uppercase font-semibold shrink-0 max-lg:text-xs">Turma:</span>
+                <div className="relative w-full min-w-0">
+                  <select
+                    value={selectedTurmaId}
+                    onChange={(e) => onSelectTurma(e.target.value)}
+                    className="appearance-none bg-transparent text-white text-[11px] font-bold pl-0.5 pr-5 py-0 focus:outline-none cursor-pointer w-full truncate max-lg:whitespace-normal max-lg:overflow-visible max-lg:text-sm"
                   >
-                    {soundEnabled ? <Volume2 className="w-4 h-4 text-[var(--color-primary)]" /> : <VolumeX className="w-4 h-4 text-gray-400" />}
-                    <span>Som: {soundEnabled ? 'Ligado' : 'Desligado'}</span>
-                  </button>
-                  <button
-                    onClick={() => { onOpenSettings(); setIsMenuOpen(false); }}
-                    className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
-                  >
-                    <Settings className="w-4 h-4 text-[var(--color-primary)]" />
-                    <span>Ajustes</span>
-                  </button>
-                  <button
-                    onClick={() => { onOpenHelp(); setIsMenuOpen(false); }}
-                    className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
-                  >
-                    <HelpCircle className="w-4 h-4 text-[var(--color-primary)]" />
-                    <span>Ajuda</span>
-                  </button>
+                    {turmas.length === 0 && <option value="">Nenhuma</option>}
+                    {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
+                      <option key={t.id} value={t.id} className="bg-[#0F1B33] text-white">
+                        {t.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-0 top-1 w-3.5 h-3.5 text-[var(--color-primary)] pointer-events-none" />
                 </div>
-              )}
+              </div>
+
+              {/* Search (min 44x44px) */}
+              <button
+                onClick={onSearchClick}
+                className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white flex items-center justify-center shrink-0 shadow-sm max-lg:order-2 max-lg:shrink-0"
+                title="Busca"
+              >
+                <Search className="w-5 h-5" />
+              </button>
+
+              {/* Logout (min 44x44px) */}
+              <button
+                onClick={handleLogout}
+                className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0 shadow-sm max-lg:order-2 max-lg:shrink-0"
+                title="Sair"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+
+              {/* Three dots menu (min 44x44px) */}
+              <div className="relative shrink-0 max-lg:order-2 max-lg:shrink-0">
+                <button
+                  onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white flex items-center justify-center shadow-sm"
+                  title="Mais Opções"
+                >
+                  <MoreVertical className="w-5 h-5" />
+                </button>
+                {isMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-48 bg-[var(--color-surface)] border border-white/10 rounded-xl shadow-2xl z-50 p-1.5 space-y-1">
+                    <button
+                      onClick={() => { onToggleSound(); setIsMenuOpen(false); }}
+                      className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
+                    >
+                      {soundEnabled ? <Volume2 className="w-4 h-4 text-[var(--color-primary)]" /> : <VolumeX className="w-4 h-4 text-gray-400" />}
+                      <span>Som: {soundEnabled ? 'Ligado' : 'Desligado'}</span>
+                    </button>
+                    <button
+                      onClick={() => { onOpenSettings(); setIsMenuOpen(false); }}
+                      className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
+                    >
+                      <Settings className="w-4 h-4 text-[var(--color-primary)]" />
+                      <span>Ajustes</span>
+                    </button>
+                    <button
+                      onClick={() => { onOpenHelp(); setIsMenuOpen(false); }}
+                      className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
+                    >
+                      <HelpCircle className="w-4 h-4 text-[var(--color-primary)]" />
+                      <span>Ajuda</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
