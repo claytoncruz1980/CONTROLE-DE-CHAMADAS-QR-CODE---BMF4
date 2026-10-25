@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 
 const FUNDOS = [
+  '/fundos/fundo_desktop_hero.png',
   '/fundos/fundo1.jpg',
   '/fundos/fundo2.jpg',
   '/fundos/fundo3.jpg',
   '/fundos/fundo4.jpg',
   '/fundos/fundo5.jpg',
+  '/fundos/fundo6.jpg',
 ];
 
 export const FundoSorteado: React.FC = () => {
