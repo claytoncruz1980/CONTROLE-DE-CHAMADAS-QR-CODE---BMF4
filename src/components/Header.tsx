@@ -17,6 +17,8 @@ interface HeaderProps {
   onSearchClick: () => void;
   onOpenPerfil?: () => void;
   onAbrirAula?: () => void;
+  aulaAberta?: boolean;
+  onIrParaChamada?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -32,6 +34,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchClick,
   onOpenPerfil,
   onAbrirAula,
+  aulaAberta,
+  onIrParaChamada,
 }) => {
   const [time, setTime] = useState(new Date());
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -165,11 +169,26 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Abrir aula button */}
             <button
               disabled={!selectedTurmaId || turmas.length === 0}
-              onClick={onAbrirAula}
-              className="lg:hidden flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-sm hover:opacity-95 transition-all min-h-[44px] shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed max-lg:order-5"
+              onClick={aulaAberta ? onIrParaChamada : onAbrirAula}
+              className={`lg:hidden flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold shadow-sm hover:opacity-95 transition-all min-h-[44px] shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed max-lg:order-5 ${
+                aulaAberta
+                  ? 'bg-transparent border border-emerald-500/50 text-emerald-400'
+                  : 'bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E]'
+              }`}
             >
-              <Play className="w-4 h-4" />
-              <span>Abrir aula</span>
+              {aulaAberta ? (
+                <>
+                  <div className="relative flex items-center justify-center">
+                    <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                  </div>
+                  <span>Aula aberta</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4" />
+                  <span>Abrir aula</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -196,13 +215,13 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </button>
 
-            <div className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-3 h-full text-white font-medium shadow-sm">
+            <div className="flex items-center gap-1.5 bg-[var(--color-surface)] border border-white/10 rounded-xl px-3 h-full text-white font-medium shadow-sm lg:min-w-[9rem]">
               <span className="text-[#8CA0BD] text-[10px] uppercase font-semibold whitespace-nowrap">Turma:</span>
-              <div className="relative">
+              <div className="relative w-full">
                 <select
                   value={selectedTurmaId}
                   onChange={(e) => onSelectTurma(e.target.value)}
-                  className="appearance-none bg-transparent text-white text-[11px] font-semibold pl-1 pr-5 py-0 focus:outline-none cursor-pointer"
+                  className="appearance-none bg-transparent text-white text-[11px] font-semibold pl-1 pr-5 py-0 focus:outline-none cursor-pointer w-full lg:text-sm lg:font-semibold"
                 >
                   {turmas.length === 0 && <option value="">Nenhuma</option>}
                   {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (

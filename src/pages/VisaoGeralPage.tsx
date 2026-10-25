@@ -34,35 +34,40 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos.filter(a => alunoIdsInTurma.has(a.id));
 
-  // Chamadas da turma
-  const turmaChamadas = chamadas
-    .filter(c => c.turma_id === selectedTurmaId)
-    .sort((a, b) => (a.data_aula || '').localeCompare(b.data_aula || ''));
-  const turmaChamadasEncerradas = turmaChamadas.filter(c => c.status === 'encerrada');
+  const turmaChamadasEncerradas = chamadas.filter(c => c.turma_id === selectedTurmaId && c.status === 'encerrada');
+  const turmaAtividades = atividades.filter(a => a.turma_id === selectedTurmaId);
+  const turmaAtividadesIds = new Set(turmaAtividades.map(a => a.id));
+  const notasTurma = notas.filter(n => turmaAtividadesIds.has(n.atividade_id));
+  const notasValidas = notasTurma.map(n => Number(n.valor)).filter(v => !isNaN(v));
+
+  const hasEncerradas = turmaChamadasEncerradas.length > 0;
+  const hasNotasTurma = notasTurma.length > 0;
 
   // 1. Presença média
   let totalPeriodosPossiveis = 0;
   let totalPeriodosPresentes = 0;
 
-  turmaChamadasEncerradas.forEach(c => {
-    const presencasAula = presencas.filter(p => p.chamada_id === c.id);
-    turmaAlunosList.forEach(aluno => {
-      ['1a', '2a'].forEach(periodo => {
-        totalPeriodosPossiveis++;
-        const p = presencasAula.find(item => item.aluno_id === aluno.id && item.periodo === periodo);
-        if (p && (p.status === 'presente' || p.status === 'justificada')) {
-          totalPeriodosPresentes++;
-        }
+  if (hasEncerradas) {
+    turmaChamadasEncerradas.forEach(c => {
+      const presencasAula = presencas.filter(p => p.chamada_id === c.id);
+      turmaAlunosList.forEach(aluno => {
+        ['1a', '2a'].forEach(periodo => {
+          totalPeriodosPossiveis++;
+          const p = presencasAula.find(item => item.aluno_id === aluno.id && item.periodo === periodo);
+          if (p && (p.status === 'presente' || p.status === 'justificada')) {
+            totalPeriodosPresentes++;
+          }
+        });
       });
     });
-  });
+  }
 
   const frequenciaMediaTurma = totalPeriodosPossiveis > 0 ? (totalPeriodosPresentes / totalPeriodosPossiveis) * 100 : 0;
 
   // Última aula info
   const ultimaAula = turmaChamadasEncerradas[turmaChamadasEncerradas.length - 1];
-  let ultimaAulaTexto = 'Nenhuma aula anterior';
-  if (ultimaAula && ultimaAula.data_aula) {
+  let ultimaAulaTexto = hasEncerradas ? 'Nenhuma aula anterior' : 'Sem aulas encerradas ainda';
+  if (hasEncerradas && ultimaAula && ultimaAula.data_aula) {
     const [ano, mes, dia] = ultimaAula.data_aula.split('-');
     const dataFmt = dia && mes ? `${dia}/${mes}` : '';
     const presencasUltima = presencas.filter(p => p.chamada_id === ultimaAula.id);
@@ -75,34 +80,37 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
   // Cor do indicador de presença média
   let corPresenca = 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30';
   let barraPresenca = 'bg-emerald-400';
-  if (frequenciaMediaTurma < 60) {
-    corPresenca = 'text-red-400 bg-red-500/15 border-red-500/30';
-    barraPresenca = 'bg-red-400';
-  } else if (frequenciaMediaTurma < 75) {
-    corPresenca = 'text-amber-400 bg-amber-500/15 border-amber-500/30';
-    barraPresenca = 'bg-amber-400';
+  if (hasEncerradas) {
+    if (frequenciaMediaTurma < 60) {
+      corPresenca = 'text-red-400 bg-red-500/15 border-red-500/30';
+      barraPresenca = 'bg-red-400';
+    } else if (frequenciaMediaTurma < 75) {
+      corPresenca = 'text-amber-400 bg-amber-500/15 border-amber-500/30';
+      barraPresenca = 'bg-amber-400';
+    }
+  } else {
+    corPresenca = 'text-[#8CA0BD] bg-white/5 border-white/10';
   }
 
   // 2. Média da turma (notas)
-  const alunoIdsSet = alunoIdsInTurma;
-  const notasTurma = notas.filter(n => alunoIdsSet.has(n.aluno_id));
-  const notasValidas = notasTurma.map(n => Number(n.valor)).filter(v => !isNaN(v));
-  const mediaTurmaGeral = notasValidas.length > 0 ? notasValidas.reduce((a, b) => a + b, 0) / notasValidas.length : null;
+  const mediaTurmaGeral = hasNotasTurma ? notasValidas.reduce((a, b) => a + b, 0) / notasValidas.length : null;
 
   // 3. Alunos em risco
   const alunosEmRisco = turmaAlunosList.map(aluno => {
     let alunoPeriodosPossiveis = 0;
     let alunoPeriodosPresentes = 0;
-    turmaChamadasEncerradas.forEach(c => {
-      const presencasAula = presencas.filter(p => p.chamada_id === c.id && p.aluno_id === aluno.id);
-      ['1a', '2a'].forEach(periodo => {
-        alunoPeriodosPossiveis++;
-        const p = presencasAula.find(item => item.periodo === periodo);
-        if (p && (p.status === 'presente' || p.status === 'justificada')) {
-          alunoPeriodosPresentes++;
-        }
+    if (hasEncerradas) {
+      turmaChamadasEncerradas.forEach(c => {
+        const presencasAula = presencas.filter(p => p.chamada_id === c.id && p.aluno_id === aluno.id);
+        ['1a', '2a'].forEach(periodo => {
+          alunoPeriodosPossiveis++;
+          const p = presencasAula.find(item => item.periodo === periodo);
+          if (p && (p.status === 'presente' || p.status === 'justificada')) {
+            alunoPeriodosPresentes++;
+          }
+        });
       });
-    });
+    }
     const freqAluno = alunoPeriodosPossiveis > 0 ? (alunoPeriodosPresentes / alunoPeriodosPossiveis) * 100 : 100;
     const faltasPercent = 100 - freqAluno;
 
@@ -110,7 +118,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
     const valoresNotas = notasAluno.map(n => Number(n.valor)).filter(v => !isNaN(v));
     const mediaAluno = valoresNotas.length > 0 ? valoresNotas.reduce((a, b) => a + b, 0) / valoresNotas.length : null;
 
-    const emRiscoFaltas = freqAluno < RISCO_FALTAS;
+    const emRiscoFaltas = hasEncerradas && freqAluno < RISCO_FALTAS;
     const emRiscoNota = mediaAluno !== null && mediaAluno < RISCO_NOTA;
 
     const motivos: string[] = [];
@@ -133,6 +141,8 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
   })
   .filter(item => item.emRisco)
   .sort((a, b) => b.severidade - a.severidade);
+
+  // ... [REPLACE JSX WITH UPDATED STYLES AND LOGIC] ...
 
   // 4. Gráfico "Presença por aula" (últimas 10 aulas encerradas)
   const ultimas10Aulas = turmaChamadasEncerradas.slice(-10);
@@ -194,16 +204,16 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         {/* Card 1: Presença média */}
         <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">Presença Média</span>
+            <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Presença Média</span>
             <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${corPresenca}`}>
-              {frequenciaMediaTurma.toFixed(1)}%
+              {hasEncerradas ? `${frequenciaMediaTurma.toFixed(1)}%` : '—'}
             </span>
           </div>
           <div className="space-y-2">
             <div className="w-full bg-white/5 rounded-full h-2 overflow-hidden border border-white/5">
-              <div className={`h-full rounded-full transition-all duration-500 ${barraPresenca}`} style={{ width: `${Math.min(frequenciaMediaTurma, 100)}%` }} />
+              <div className={`h-full rounded-full transition-all duration-500 ${barraPresenca}`} style={{ width: hasEncerradas ? `${Math.min(frequenciaMediaTurma, 100)}%` : '0%' }} />
             </div>
-            <div className="text-[11px] text-[#8CA0BD]">
+            <div className="text-[11px] text-[#8CA0BD] lg:text-[13px] lg:text-[#A9BAD3]">
               {ultimaAulaTexto}
             </div>
           </div>
@@ -212,17 +222,17 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         {/* Card 2: Média da turma */}
         <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">Média da Turma</span>
+            <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Média da Turma</span>
             <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
               <Award className="w-4 h-4" />
             </div>
           </div>
           <div>
             <div className="text-2xl font-black text-white">
-              {mediaTurmaGeral !== null ? mediaTurmaGeral.toFixed(1) : 'Sem notas ainda'}
+              {mediaTurmaGeral !== null ? mediaTurmaGeral.toFixed(1) : '—'}
             </div>
-            <div className="text-[11px] text-[#8CA0BD] mt-1">
-              {mediaTurmaGeral !== null ? 'Baseado em lançamentos do semestre' : 'Nenhuma nota registrada na turma'}
+            <div className="text-[11px] text-[#8CA0BD] mt-1 lg:text-[13px] lg:text-[#A9BAD3]">
+              {mediaTurmaGeral !== null ? 'Baseado em lançamentos do semestre' : 'Sem notas lançadas ainda'}
             </div>
           </div>
         </div>
@@ -230,14 +240,14 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         {/* Card 3: Alunos em risco */}
         <div className="bg-[#0F1B33] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4 sm:col-span-2 lg:col-span-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">Alunos em Risco</span>
+            <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Alunos em Risco</span>
             <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${alunosEmRisco.length > 0 ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'}`}>
               {alunosEmRisco.length} {alunosEmRisco.length === 1 ? 'aluno' : 'alunos'}
             </span>
           </div>
           <div>
-            <div className="text-xs text-[#8CA0BD]">
-              {alunosEmRisco.length === 0 ? 'Nenhum aluno abaixo dos critérios de risco.' : 'Frequência < 75% ou Média < 6.0'}
+            <div className="text-xs text-[#8CA0BD] lg:text-[13px] lg:text-[#A9BAD3]">
+              {alunosEmRisco.length === 0 ? 'Nenhum aluno em situação de risco acadêmico.' : 'Frequência < 75% ou Média < 6.0'}
             </div>
           </div>
         </div>
@@ -252,13 +262,13 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[var(--color-primary)]" />
-              <h2 className="text-sm font-bold text-white">Presença por Aula (Últimas Aulas)</h2>
+              <h2 className="text-sm font-bold text-white lg:text-[15px]">Presença por Aula (Últimas Aulas)</h2>
             </div>
-            <span className="text-xs text-[#8CA0BD]">{ultimas10Aulas.length} aulas</span>
+            <span className="text-xs text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3]">{ultimas10Aulas.length} aulas</span>
           </div>
 
           {dadosGrafico.length < 2 ? (
-            <div className="py-12 text-center text-xs text-[#8CA0BD] bg-[#0B1730]/40 rounded-xl border border-white/5">
+            <div className="py-12 text-center text-xs text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3] bg-[#0B1730]/40 rounded-xl border border-white/5">
               Dados insuficientes para o gráfico (mínimo de 2 aulas encerradas necessárias).
             </div>
           ) : (
@@ -275,11 +285,11 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
                       <div className="absolute -top-8 bg-[#050B1E] border border-white/20 text-white text-[10px] px-2 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-20 shadow-xl pointer-events-none">
                         {d.titulo}: {d.taxa}%
                       </div>
-                      <span className="text-[10px] font-mono text-[#8CA0BD]">{d.taxa}%</span>
+                      <span className="text-[10px] font-mono text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3]">{d.taxa}%</span>
                       <div className="w-full max-w-[32px] bg-white/5 rounded-t-lg overflow-hidden h-full flex items-end">
                         <div className={`w-full rounded-t-lg transition-all ${barColor}`} style={{ height: barHeight }} />
                       </div>
-                      <span className="text-[10px] font-mono text-[#8CA0BD] truncate w-full text-center">{d.label}</span>
+                      <span className="text-[10px] font-mono text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3] truncate w-full text-center">{d.label}</span>
                     </div>
                   );
                 })}
@@ -290,16 +300,16 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
 
         {/* Lista de alunos em risco */}
         <div className="lg:col-span-5 bg-[#0F1B33] border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
-              <h2 className="text-sm font-bold text-white">Detalhamento de Alunos em Risco</h2>
+          <div className="flex items-center justify-between max-lg:items-start max-lg:gap-2">
+            <div className="flex items-center gap-2 max-lg:flex-1 max-lg:min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <h2 className="text-sm font-bold text-white lg:text-[15px]">Detalhamento de Alunos em Risco</h2>
             </div>
-            <span className="text-xs text-[#8CA0BD]">{alunosEmRisco.length} total</span>
+            <span className="text-xs text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3] max-lg:whitespace-nowrap max-lg:shrink-0">{alunosEmRisco.length} total</span>
           </div>
 
           {alunosEmRisco.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#8CA0BD] bg-[#0B1730]/40 rounded-xl border border-white/5">
+            <div className="py-12 text-center text-xs text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3] bg-[#0B1730]/40 rounded-xl border border-white/5">
               Nenhum aluno em situação de risco acadêmico nesta turma.
             </div>
           ) : (
@@ -310,25 +320,25 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
                   onClick={() => {
                     onSelectTab('relatorios');
                   }}
-                  className="bg-[#0B1730]/70 border border-white/10 rounded-xl p-3.5 flex items-center justify-between hover:bg-white/5 transition-colors cursor-pointer group"
+                  className="bg-[#0B1730]/70 border border-white/10 rounded-xl p-3.5 flex items-center justify-between hover:bg-white/5 transition-colors cursor-pointer group max-lg:flex-wrap"
                 >
-                  <div className="space-y-1 min-w-0 pr-2">
-                    <div className="text-xs font-bold text-white truncate group-hover:text-[var(--color-primary)] transition-colors">
+                  <div className="space-y-1 min-w-0 pr-2 max-lg:flex-1">
+                    <div className="text-xs font-bold text-white truncate group-hover:text-[var(--color-primary)] transition-colors lg:whitespace-normal lg:break-words lg:overflow-visible lg:[text-overflow:clip] max-lg:whitespace-normal max-lg:break-words max-lg:overflow-visible max-lg:[text-overflow:clip]">
                       {aluno.nome}
                     </div>
-                    <div className="text-[11px] font-mono text-[#8CA0BD]">
+                    <div className="text-[11px] font-mono text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3]">
                       RA: {aluno.ra}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex flex-col items-end gap-1">
+                  <div className="flex items-center gap-2 shrink-0 lg:flex-wrap max-lg:basis-full max-lg:mt-2">
+                    <div className="flex items-center gap-1 flex-wrap">
                       {motivos.map((m, i) => (
-                        <span key={i} className="px-2 py-0.5 rounded-md bg-red-500/15 text-red-400 border border-red-500/30 text-[10px] font-bold">
+                        <span key={i} className="px-2 py-0.5 rounded-md bg-red-500/15 text-red-400 border border-red-500/30 text-[10px] font-bold lg:text-xs">
                           {m}
                         </span>
                       ))}
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#8CA0BD] group-hover:text-white transition-colors" />
+                    <ChevronRight className="w-4 h-4 text-[#8CA0BD] group-hover:text-white transition-colors max-lg:shrink-0 max-lg:self-center" />
                   </div>
                 </div>
               ))}
