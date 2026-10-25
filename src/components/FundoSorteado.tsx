@@ -12,11 +12,18 @@ export const FundoSorteado: React.FC = () => {
   const [fundo, setFundo] = useState<{ path: string; ts: number }>({ path: '', ts: 0 });
 
   useEffect(() => {
-    const sorteado = () => ({
-      path: FUNDOS[Math.floor(Math.random() * FUNDOS.length)],
-      ts: Date.now()
-    });
-    setFundo(sorteado());
+    const savedFundo = sessionStorage.getItem('fundoSorteado');
+    const now = Date.now();
+    
+    let path = '';
+    if (savedFundo) {
+      path = savedFundo;
+    } else {
+      path = FUNDOS[Math.floor(Math.random() * FUNDOS.length)];
+      sessionStorage.setItem('fundoSorteado', path);
+    }
+    
+    setFundo({ path, ts: now });
   }, []);
 
   if (!fundo.path) return null;
@@ -26,7 +33,7 @@ export const FundoSorteado: React.FC = () => {
       className="fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat"
       style={{ backgroundImage: `url(${fundo.path}?t=${fundo.ts})` }}
     >
-      <div className="absolute inset-0 bg-[#0b1329]/90" />
+      <div className="absolute inset-0 bg-[#0b1329]/88 backdrop-blur-[4px]" />
     </div>
   );
 };
