@@ -58,9 +58,9 @@ export default function App() {
 function MainContainer() {
   const [showSplash, setShowSplash] = useState(() => {
     if (typeof window !== 'undefined') {
-      const shown = sessionStorage.getItem('bmf4_neuro_splash_shown');
+      const shown = sessionStorage.getItem('bmf4_neuro_splash_v3');
       if (shown) return false;
-      sessionStorage.setItem('bmf4_neuro_splash_shown', 'true');
+      sessionStorage.setItem('bmf4_neuro_splash_v3', 'true');
     }
     return true;
   });
