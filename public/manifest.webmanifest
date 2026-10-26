@@ -1,33 +1,19 @@
 {
   "id": "/",
-  "name": "BMF4 Neuro",
-  "short_name": "BMF4 Neuro",
-  "description": "Controle de presença, faltas e notas de aulas de Medicina (Sistema Nervoso)",
+  "name": "BMF4 – Medicina Uninove",
+  "short_name": "BMF4",
+  "description": "Controle de presença, faltas e notas de aulas de Medicina.",
+  "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#02081a",
-  "background_color": "#02081a",
-  "categories": ["education", "medical", "productivity"],
+  "background_color": "#050B1E",
+  "theme_color": "#050B1E",
+  "categories": ["education", "productivity"],
   "icons": [
-    {
-      "src": "/icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

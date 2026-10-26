@@ -82,7 +82,7 @@ export const ModalAjuda: React.FC<ModalAjudaProps> = ({ isOpen, onClose }) => {
         <div className="p-6 border-t border-white/10 bg-[#0B1730] rounded-b-3xl shrink-0 text-center">
           <button
             onClick={onClose}
-            className="py-3 px-6 rounded-xl bg-[#00BFA6] text-[#0b1329] font-bold text-sm hover:opacity-95 transition-opacity"
+            className="py-3 px-6 rounded-xl bg-[#00BFA6] text-[#050B1E] font-bold text-sm hover:opacity-95 transition-opacity"
           >
             Entendido, Fechar Guia
           </button>

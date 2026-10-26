@@ -77,11 +77,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
       {/* Top Header */}
       <div className="max-w-2xl mx-auto w-full flex items-center justify-between pt-2 pb-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0b1329] border border-emerald-500/30 overflow-hidden flex items-center justify-center shadow-lg shadow-emerald-500/20">
-            <img src="/icons/icon-192.png" alt="BMF4 Neuro Logo" className="w-8 h-8 object-contain" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-primary-2)] flex items-center justify-center shadow-lg shadow-[var(--color-primary)]/25">
+            <img src="/logo.png" alt="BMF4 Logo" className="w-6 h-6 object-contain" onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
+            <Shield className="w-5 h-5 text-[var(--color-bg-app)] fallback-icon" />
           </div>
           <div>
-            <h2 className="text-lg font-bold tracking-tight">BMF4 Neuro</h2>
+            <h2 className="text-lg font-bold tracking-tight">BMF4</h2>
           </div>
         </div>
         <div className="flex items-center gap-3">

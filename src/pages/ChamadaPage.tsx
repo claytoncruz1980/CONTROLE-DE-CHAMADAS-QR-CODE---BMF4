@@ -256,7 +256,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 <div className="bg-[#0B1730] border border-white/10 rounded-xl p-4 sm:p-5 text-center space-y-3">
                   <button
                     onClick={onOpenModalNovaAula}
-                    className="w-full h-[52px] min-h-[52px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#0b1329] font-bold text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
+                    className="w-full h-[52px] min-h-[52px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
                   >
                     <Play className="w-5 h-5" />
                     <span>Configurar & Abrir Nova Aula</span>
@@ -358,7 +358,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <button
                         onClick={() => setPeriodo('1a')}
                         className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
-                          periodo === '1a' ? 'bg-[#00BFA6] text-[#0b1329] shadow' : 'text-[#8CA0BD] hover:text-white'
+                          periodo === '1a' ? 'bg-[#00BFA6] text-[#050B1E] shadow' : 'text-[#8CA0BD] hover:text-white'
                         }`}
                       >
                         1ª Aula
@@ -366,7 +366,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <button
                         onClick={() => setPeriodo('2a')}
                         className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
-                          periodo === '2a' ? 'bg-[#38BDF8] text-[#0b1329] shadow' : 'text-[#8CA0BD] hover:text-white'
+                          periodo === '2a' ? 'bg-[#38BDF8] text-[#050B1E] shadow' : 'text-[#8CA0BD] hover:text-white'
                         }`}
                       >
                         2ª Aula
@@ -374,7 +374,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <button
                         onClick={() => setPeriodo('integral')}
                         className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
-                          periodo === 'integral' ? 'bg-[#F97316] text-[#0b1329] shadow' : 'text-[#8CA0BD] hover:text-white'
+                          periodo === 'integral' ? 'bg-[#F97316] text-[#050B1E] shadow' : 'text-[#8CA0BD] hover:text-white'
                         }`}
                       >
                         Integral

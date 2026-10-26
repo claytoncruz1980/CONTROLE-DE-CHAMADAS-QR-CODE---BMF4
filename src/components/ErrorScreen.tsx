@@ -7,7 +7,7 @@ interface ErrorScreenProps {
 
 export const ErrorScreen: React.FC<ErrorScreenProps> = ({ missingVars }) => {
   return (
-    <div className="min-h-screen bg-[#0b1329] text-[#E6EDF7] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#050B1E] text-[#E6EDF7] flex items-center justify-center p-6">
       <div className="max-w-lg w-full bg-[#0F1B33] border border-red-500/30 rounded-2xl p-8 shadow-2xl text-center">
         <div className="w-16 h-16 bg-red-500/10 text-red-400 rounded-full flex items-center justify-center mx-auto mb-6">
           <AlertTriangle className="w-8 h-8" />
