@@ -1,6 +1,6 @@
 {
-  "name": "BMF4 – Medicina Uninove",
-  "description": "Controle de presença, faltas e notas de aulas de Medicina (teóricas, práticas e laboratório)",
+  "name": "BMF4 Neuro",
+  "description": "Controle de presença, faltas e notas de aulas de Medicina (Sistema Nervoso)",
   "requestFramePermissions": [
     "camera"
   ],

@@ -38,7 +38,7 @@ export const FundoSorteado: React.FC = () => {
       className="fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat"
       style={{ backgroundImage: `url(${fundo.path}?t=${fundo.ts})` }}
     >
-      <div className="absolute inset-0 bg-[#0b1329]/88 backdrop-blur-[4px]" />
+      <div className="absolute inset-0 bg-[#02081a]/90 backdrop-blur-[4px]" />
     </div>
   );
 };

@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "BMF4 - Sistema Nervoso (Medicina Uninove)",
+  "name": "BMF4 Neuro",
   "short_name": "BMF4 Neuro",
-  "description": "Controle de presença, faltas e notas de aulas de Medicina (Sistema Nervoso).",
+  "description": "Controle de presença, faltas e notas de aulas de Medicina (Sistema Nervoso)",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#0b1329",
-  "background_color": "#0b1329",
+  "theme_color": "#02081a",
+  "background_color": "#02081a",
   "categories": ["education", "medical", "productivity"],
   "icons": [
     {
@@ -19,12 +19,6 @@
     },
     {
       "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
