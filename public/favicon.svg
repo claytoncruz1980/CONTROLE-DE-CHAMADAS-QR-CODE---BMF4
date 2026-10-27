@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00BFA6"/><stop offset="1" stop-color="#10B981"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#050B1E"/><path d="M32 9l17 6v14c0 10-7 18-17 22C22 47 15 39 15 29V15z" fill="url(#g)"/><path d="M24 31l6 6 11-13" fill="none" stroke="#050B1E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0b1329"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="110" fill="url(#bg)"/>
+  <path d="M256 256 L120 120 M256 256 L392 120 M256 256 L120 392 M256 256 L392 392 M256 256 L256 80 M256 256 L256 432 M256 256 L80 256 M256 256 L432 256" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" opacity="0.6"/>
+  <circle cx="120" cy="120" r="18" fill="#38bdf8"/>
+  <circle cx="392" cy="120" r="18" fill="#38bdf8"/>
+  <circle cx="120" cy="392" r="18" fill="#38bdf8"/>
+  <circle cx="392" cy="392" r="18" fill="#38bdf8"/>
+  <circle cx="256" cy="80" r="16" fill="#38bdf8"/>
+  <circle cx="256" cy="432" r="16" fill="#38bdf8"/>
+  <circle cx="80" cy="256" r="16" fill="#38bdf8"/>
+  <circle cx="432" cy="256" r="16" fill="#38bdf8"/>
+  <circle cx="256" cy="256" r="75" fill="#0f172a" stroke="#38bdf8" stroke-width="8"/>
+  <circle cx="256" cy="256" r="45" fill="#1e293b" stroke="#818cf8" stroke-width="4"/>
+  <circle cx="256" cy="256" r="20" fill="#38bdf8"/>
+</svg>

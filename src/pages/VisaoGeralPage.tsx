@@ -191,7 +191,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
             onSelectTab('chamada');
             if (onOpenModalNovaAula) onOpenModalNovaAula();
           }}
-          className="hidden sm:inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all min-h-[44px]"
+          className="hidden sm:inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#0b1329] font-bold text-xs shadow-lg hover:opacity-95 transition-all min-h-[44px]"
         >
           <Play className="w-4 h-4" />
           <span>Abrir nova aula</span>
@@ -282,7 +282,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
 
                   return (
                     <div key={idx} className="flex-1 flex flex-col items-center gap-2 min-w-[36px] group relative h-full justify-end">
-                      <div className="absolute -top-8 bg-[#050B1E] border border-white/20 text-white text-[10px] px-2 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-20 shadow-xl pointer-events-none">
+                      <div className="absolute -top-8 bg-[#0b1329] border border-white/20 text-white text-[10px] px-2 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-20 shadow-xl pointer-events-none">
                         {d.titulo}: {d.taxa}%
                       </div>
                       <span className="text-[10px] font-mono text-[#8CA0BD] lg:text-xs lg:text-[#A9BAD3]">{d.taxa}%</span>
@@ -355,7 +355,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
             onSelectTab('chamada');
             if (onOpenModalNovaAula) onOpenModalNovaAula();
           }}
-          className="w-full min-h-[44px] py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#050B1E] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
+          className="w-full min-h-[44px] py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#0b1329] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
         >
           <Play className="w-4 h-4" />
           <span>Abrir nova aula</span>

@@ -24,6 +24,7 @@ async function startServer() {
   app.post('/api/professores/atualizar', (req, res) => atualizarHandler(req, res));
   app.post('/api/professores/excluir', (req, res) => excluirHandler(req, res));
   app.delete('/api/professores/excluir', (req, res) => excluirHandler(req, res));
+  app.post('/api/professores/excluir-chamada', (req, res) => import('./api/professores/excluir-chamada.js').then(h => h.default(req, res)));
   app.post('/api/professores/redefinir-pin', (req, res) => redefinirPinHandler(req, res));
   app.post('/api/professores/setup', (req, res) => setupHandler(req, res));
   app.post('/api/professores/meu-perfil', (req, res) => meuPerfilHandler(req, res));

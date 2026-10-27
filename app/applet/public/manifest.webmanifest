@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "BMF4 - Sistema Nervoso (Medicina Uninove)",
+  "short_name": "BMF4 Neuro",
+  "description": "Sistema de Controle de Frequência, Presença e Notas - BMF4 Sistema Nervoso Medicina Uninove",
+  "theme_color": "#0b1329",
+  "background_color": "#0b1329",
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "/",
+  "categories": ["education", "medical"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -432,6 +432,8 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
               chamadas={chamadas}
               notas={notas}
               atividades={atividades}
+              professores={professores}
+              currentProfessor={currentProfessor}
             />
           )}
 

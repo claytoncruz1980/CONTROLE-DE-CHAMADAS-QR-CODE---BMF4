@@ -2,8 +2,8 @@
  * Guarda SÓ a "casca" do app (HTML, JS, CSS, ícones) para abrir rápido e instalar.
  * NUNCA guarda dados: chamadas à API (/api) e ao Supabase passam direto pela rede,
  * assim nada de aula, aluno ou presença fica "congelado" no aparelho. */
-const VERSAO = 'bmf4-v1';
-const CASCA = ['/', '/manifest.webmanifest', '/logo.png', '/icons/icon-192.png', '/icons/icon-512.png'];
+const VERSAO = 'bmf4-v6-desktop-hero-icon';
+const CASCA = ['/', '/manifest.json', '/favicon.ico', '/icon.png', '/logo.png', '/icons/icon-192.png', '/icons/icon-512.png', '/favicon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

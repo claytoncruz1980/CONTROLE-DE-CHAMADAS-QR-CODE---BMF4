@@ -1,6 +1,29 @@
-import React, { useState } from 'react';
-import { Turma, Disciplina, Aluno, Presenca, Chamada, Nota, Atividade } from '../types/db';
-import { BarChart2, Download, FileSpreadsheet, AlertTriangle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Turma, Disciplina, Aluno, Presenca, Chamada, Nota, Atividade, Professor } from '../types/db';
+import { dbOps } from '../data/repository';
+import {
+  BarChart2,
+  Download,
+  FileSpreadsheet,
+  AlertTriangle,
+  Calendar,
+  Clock,
+  Trash2,
+  Eye,
+  Filter,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
+  Users,
+  Search,
+  Layers,
+  BookOpen,
+  X,
+  FileText,
+  RefreshCw,
+  Check,
+  ChevronRight
+} from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -15,6 +38,8 @@ interface RelatoriosPageProps {
   chamadas: Chamada[];
   notas: Nota[];
   atividades: Atividade[];
+  professores?: Professor[];
+  currentProfessor?: Professor | null;
 }
 
 export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
@@ -27,32 +52,365 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   chamadas,
   notas,
   atividades,
+  professores = [],
+  currentProfessor = null,
 }) => {
+  // Aba principal
+  const [activeTab, setActiveTab] = useState<'relatorios_chamadas' | 'frequencia_alunos'>('relatorios_chamadas');
+
+  // Filtros para Relatórios de Chamadas
+  const [filtroDia, setFiltroDia] = useState<string>(''); // YYYY-MM-DD ou vazio
+  const [filtroTurmaId, setFiltroTurmaId] = useState<string>(selectedTurmaId || 'todas');
+  const [filtroHorarioTipo, setFiltroHorarioTipo] = useState<'todos' | 'manha' | 'tarde' | 'noite' | 'especifico'>('todos');
+  const [filtroHoraEspecifica, setFiltroHoraEspecifica] = useState<string>('');
+  const [filtroStatus, setFiltroStatus] = useState<'todos' | 'encerrada' | 'aberta'>('todos');
+  const [buscaChamada, setBuscaChamada] = useState<string>('');
+
+  // Modal de Detalhes da Chamada
+  const [chamadaDetalhes, setChamadaDetalhes] = useState<Chamada | null>(null);
+
+  // Modal de Confirmação de Exclusão
+  const [chamadaParaExcluir, setChamadaParaExcluir] = useState<Chamada | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const [mensagemSucesso, setMensagemSucesso] = useState<string | null>(null);
+  const [mensagemErro, setMensagemErro] = useState<string | null>(null);
+
+  // Filtros originais da Frequência de Alunos (mantidos 100%)
   const [filtroAlerta, setFiltroAlerta] = useState(false);
   const [selectedDiscId, setSelectedDiscId] = useState<string>('todos');
   const [selectedPeriodo, setSelectedPeriodo] = useState<'todos' | '1a' | '2a'>('todos');
+  const [selectedFreqTurmaId, setSelectedFreqTurmaId] = useState<string>(selectedTurmaId || turmas[0]?.id || '');
 
-  const turmaObj = turmas.find(t => t.id === selectedTurmaId);
-  const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
-  const turmaAlunosList = alunos.filter(a => alunoIdsInTurma.has(a.id));
+  // Atualiza se selectedTurmaId mudar no cabeçalho
+  React.useEffect(() => {
+    if (selectedTurmaId) {
+      if (!filtroTurmaId || filtroTurmaId === 'todas') {
+        // mantém ou deixa flexível
+      }
+      if (!selectedFreqTurmaId) {
+        setSelectedFreqTurmaId(selectedTurmaId);
+      }
+    }
+  }, [selectedTurmaId]);
 
-  // Filtered closed classes
-  let turmaChamadas = chamadas.filter(c => c.turma_id === selectedTurmaId && c.status === 'encerrada');
+  // Mapas rápidos para nomes
+  const turmasMap = useMemo(() => new Map(turmas.map(t => [t.id, t])), [turmas]);
+  const discMap = useMemo(() => new Map(disciplinas.map(d => [d.id, d])), [disciplinas]);
+  const profMap = useMemo(() => new Map(professores.map(p => [p.id, p])), [professores]);
+  const alunosMap = useMemo(() => new Map(alunos.map(a => [a.id, a])), [alunos]);
+  const atividadesMap = useMemo(() => new Map(atividades.map(at => [at.id, at])), [atividades]);
+
+  // Função auxiliar para determinar o turno de um horário
+  const classificarTurno = (horaStr?: string | null): 'manha' | 'tarde' | 'noite' | 'desconhecido' => {
+    if (!horaStr) return 'desconhecido';
+    const match = horaStr.match(/^(\d{1,2})/);
+    if (!match) return 'desconhecido';
+    const h = parseInt(match[1], 10);
+    if (h >= 6 && h < 12) return 'manha';
+    if (h >= 12 && h < 18) return 'tarde';
+    return 'noite';
+  };
+
+  // Formatação de data em PT-BR
+  const formatarData = (dataStr: string) => {
+    if (!dataStr) return 'Sem data';
+    const parts = dataStr.split('-');
+    if (parts.length === 3) {
+      const [ano, mes, dia] = parts;
+      const d = new Date(Number(ano), Number(mes) - 1, Number(dia));
+      const diaSemana = d.toLocaleDateString('pt-BR', { weekday: 'short' });
+      return `${dia}/${mes}/${ano} (${diaSemana.replace('.', '')})`;
+    }
+    return dataStr;
+  };
+
+  // Formatação de horário
+  const formatarHorario = (c: Chamada) => {
+    if (c.hora_inicio && c.hora_fim) {
+      return `${c.hora_inicio.slice(0, 5)} às ${c.hora_fim.slice(0, 5)}`;
+    }
+    if (c.hora_inicio) {
+      return `${c.hora_inicio.slice(0, 5)}`;
+    }
+    if (c.created_at) {
+      try {
+        const d = new Date(c.created_at);
+        return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      } catch {
+        return '--:--';
+      }
+    }
+    return 'Horário não informado';
+  };
+
+  // ==========================================
+  // FILTRAGEM DOS RELATÓRIOS DE CHAMADAS
+  // ==========================================
+  const chamadasFiltradas = useMemo(() => {
+    return chamadas.filter(c => {
+      // 1. Filtro por Turma
+      if (filtroTurmaId !== 'todas' && c.turma_id !== filtroTurmaId) {
+        return false;
+      }
+
+      // 2. Filtro por Dia
+      if (filtroDia) {
+        if (c.data_aula !== filtroDia) {
+          return false;
+        }
+      }
+
+      // 3. Filtro por Horário
+      const horaEfetiva = c.hora_inicio || (c.created_at ? new Date(c.created_at).toTimeString().slice(0, 5) : null);
+      if (filtroHorarioTipo === 'manha' || filtroHorarioTipo === 'tarde' || filtroHorarioTipo === 'noite') {
+        const turno = classificarTurno(horaEfetiva);
+        if (turno !== filtroHorarioTipo) {
+          return false;
+        }
+      } else if (filtroHorarioTipo === 'especifico' && filtroHoraEspecifica) {
+        if (!horaEfetiva || !horaEfetiva.startsWith(filtroHoraEspecifica)) {
+          return false;
+        }
+      }
+
+      // 4. Filtro por Status
+      if (filtroStatus !== 'todos' && c.status !== filtroStatus) {
+        return false;
+      }
+
+      // 5. Busca textual (título, disciplina, código, professor)
+      if (buscaChamada.trim()) {
+        const q = buscaChamada.toLowerCase();
+        const discNome = discMap.get(c.disciplina_id)?.nome?.toLowerCase() || '';
+        const profNome = c.professor_id ? profMap.get(c.professor_id)?.nome?.toLowerCase() || '' : '';
+        const titulo = (c.titulo || '').toLowerCase();
+        const codigo = (c.codigo || '').toLowerCase();
+        const obs = (c.observacoes || '').toLowerCase();
+        if (
+          !discNome.includes(q) &&
+          !profNome.includes(q) &&
+          !titulo.includes(q) &&
+          !codigo.includes(q) &&
+          !obs.includes(q)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    }).sort((a, b) => {
+      // Ordena por data decrescente e depois por hora de criação
+      const dataDiff = (b.data_aula || '').localeCompare(a.data_aula || '');
+      if (dataDiff !== 0) return dataDiff;
+      return (b.created_at || '').localeCompare(a.created_at || '');
+    });
+  }, [chamadas, filtroTurmaId, filtroDia, filtroHorarioTipo, filtroHoraEspecifica, filtroStatus, buscaChamada, discMap, profMap]);
+
+  // Estatísticas de uma chamada específica
+  const getChamadaStats = (c: Chamada) => {
+    const alunosDaTurma = turmaAlunos.filter(ta => ta.turma_id === c.turma_id);
+    const totalAlunos = alunosDaTurma.length;
+    const chamadasPresencas = presencas.filter(p => p.chamada_id === c.id);
+
+    // Contagem de presentes únicos por aluno (presente em ao menos um período)
+    const presentesIds = new Set(
+      chamadasPresencas.filter(p => p.status === 'presente' || p.status === 'justificada').map(p => p.aluno_id)
+    );
+    const justificadasIds = new Set(
+      chamadasPresencas.filter(p => p.status === 'justificada').map(p => p.aluno_id)
+    );
+    const faltasIds = new Set(
+      chamadasPresencas.filter(p => p.status === 'falta' && !presentesIds.has(p.aluno_id)).map(p => p.aluno_id)
+    );
+
+    const presentesCount = presentesIds.size;
+    const justificadasCount = justificadasIds.size;
+    const faltasCount = totalAlunos > 0 ? Math.max(0, totalAlunos - presentesCount) : faltasIds.size;
+    const taxaPresenca = totalAlunos > 0 ? (presentesCount / totalAlunos) * 100 : 0;
+
+    return {
+      totalAlunos,
+      presentesCount,
+      justificadasCount,
+      faltasCount,
+      taxaPresenca,
+      totalRegistros: chamadasPresencas.length
+    };
+  };
+
+  // Exclusão de Relatório de Chamada
+  const handleConfirmarExclusao = async () => {
+    if (!chamadaParaExcluir) return;
+    try {
+      setExcluindo(true);
+      setMensagemErro(null);
+      await dbOps.excluirChamada(chamadaParaExcluir.id);
+      setMensagemSucesso('Relatório de chamada excluído com sucesso!');
+      if (chamadaDetalhes?.id === chamadaParaExcluir.id) {
+        setChamadaDetalhes(null);
+      }
+      setChamadaParaExcluir(null);
+      setTimeout(() => setMensagemSucesso(null), 4000);
+    } catch (err: any) {
+      console.error('Erro ao excluir chamada:', err);
+      setMensagemErro(err.message || 'Erro ao excluir o relatório da chamada.');
+    } finally {
+      setExcluindo(false);
+    }
+  };
+
+  // Exportar Relatório de Todas as Chamadas Filtradas
+  const exportarRelatorioChamadasPDF = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text('Relatório Geral de Chamadas e Aulas', 14, 18);
+    doc.setFontSize(10);
+    doc.text(`Gerado em: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}`, 14, 25);
+    doc.text(`Total de relatórios: ${chamadasFiltradas.length}`, 14, 31);
+
+    const body = chamadasFiltradas.map(c => {
+      const turma = turmasMap.get(c.turma_id)?.nome || 'Turma';
+      const disc = discMap.get(c.disciplina_id)?.nome || 'Disciplina';
+      const stats = getChamadaStats(c);
+      const horario = formatarHorario(c);
+      const statusStr = c.status === 'aberta' ? 'Aberta' : 'Encerrada';
+
+      return [
+        c.data_aula ? c.data_aula.split('-').reverse().join('/') : '',
+        horario,
+        turma,
+        disc,
+        c.titulo || c.categoria,
+        `${stats.presentesCount}/${stats.totalAlunos} (${stats.taxaPresenca.toFixed(0)}%)`,
+        statusStr,
+      ];
+    });
+
+    autoTable(doc, {
+      startY: 36,
+      head: [['Data', 'Horário', 'Turma', 'Disciplina', 'Tema / Tipo', 'Presenças', 'Status']],
+      body,
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [14, 165, 233] },
+    });
+
+    doc.save(`relatorio_chamadas_${new Date().toISOString().slice(0, 10)}.pdf`);
+  };
+
+  const exportarRelatorioChamadasExcel = () => {
+    const wsData = chamadasFiltradas.map(c => {
+      const turma = turmasMap.get(c.turma_id)?.nome || '';
+      const disc = discMap.get(c.disciplina_id)?.nome || '';
+      const prof = c.professor_id ? profMap.get(c.professor_id)?.nome || '' : '';
+      const stats = getChamadaStats(c);
+      return {
+        Data: c.data_aula,
+        'Horário Início': c.hora_inicio || '',
+        'Horário Fim': c.hora_fim || '',
+        Turma: turma,
+        Disciplina: disc,
+        Docente: prof,
+        Categoria: c.categoria,
+        'Tema / Título': c.titulo || '',
+        'Total Alunos': stats.totalAlunos,
+        Presentes: stats.presentesCount,
+        Faltas: stats.faltasCount,
+        Justificadas: stats.justificadasCount,
+        'Frequência (%)': Number(stats.taxaPresenca.toFixed(1)),
+        Status: c.status,
+        Código: c.codigo || '',
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(wsData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Relatórios de Chamada');
+    XLSX.writeFile(wb, `relatorios_chamadas_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // Exportar Detalhes de Uma Chamada Individual
+  const exportarChamadaIndividualPDF = (c: Chamada) => {
+    const doc = new jsPDF();
+    const turma = turmasMap.get(c.turma_id);
+    const disc = discMap.get(c.disciplina_id);
+    const prof = c.professor_id ? profMap.get(c.professor_id) : null;
+    const stats = getChamadaStats(c);
+
+    doc.setFontSize(16);
+    doc.text(`Relatório de Chamada - ${turma?.nome || ''}`, 14, 18);
+    doc.setFontSize(10);
+    doc.text(`Data: ${formatarData(c.data_aula)} | Horário: ${formatarHorario(c)}`, 14, 25);
+    doc.text(`Disciplina: ${disc?.nome || ''} | Docente: ${prof?.nome || 'Não informado'}`, 14, 31);
+    if (c.titulo) {
+      doc.text(`Tema / Atividade: ${c.titulo}`, 14, 37);
+    }
+    doc.text(`Presentes: ${stats.presentesCount} | Faltas: ${stats.faltasCount} | Total: ${stats.totalAlunos} (${stats.taxaPresenca.toFixed(1)}%)`, 14, c.titulo ? 43 : 37);
+
+    // Alunos da turma
+    const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === c.turma_id).map(ta => ta.aluno_id));
+    const listaAlunos = alunos.filter(a => alunoIdsInTurma.has(a.id)).sort((a, b) => a.nome.localeCompare(b.nome));
+    const chamadaPresencas = presencas.filter(p => p.chamada_id === c.id);
+
+    const body = listaAlunos.map(a => {
+      const p1 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '1a');
+      const p2 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '2a');
+
+      const statusFmt = (p?: Presenca) => {
+        if (!p) return 'Não registrado';
+        if (p.status === 'presente') return 'Presente';
+        if (p.status === 'justificada') return 'Justificada';
+        return 'Falta';
+      };
+
+      const origemFmt = (p?: Presenca) => {
+        if (!p) return '-';
+        if (p.origem === 'qr_dinamico') return 'QR Dinâmico';
+        if (p.origem === 'leitura_professor') return 'Leitura Prof';
+        return 'Manual';
+      };
+
+      return [
+        a.ra,
+        a.nome,
+        statusFmt(p1),
+        statusFmt(p2),
+        origemFmt(p1 || p2),
+      ];
+    });
+
+    autoTable(doc, {
+      startY: c.titulo ? 49 : 43,
+      head: [['RA', 'Aluno', '1ª Aula', '2ª Aula', 'Origem']],
+      body,
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [14, 165, 233] },
+    });
+
+    doc.save(`chamada_${turma?.nome || 'turma'}_${c.data_aula}.pdf`);
+  };
+
+  // ==========================================
+  // SEÇÃO DE FREQUÊNCIA POR ALUNO (MANTIDA)
+  // ==========================================
+  const turmaObjFreq = turmas.find(t => t.id === selectedFreqTurmaId);
+  const alunoIdsInTurmaFreq = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedFreqTurmaId).map(ta => ta.aluno_id));
+  const turmaAlunosListFreq = alunos.filter(a => alunoIdsInTurmaFreq.has(a.id)).sort((a, b) => a.nome.localeCompare(b.nome));
+
+  let turmaChamadasFreq = chamadas.filter(c => c.turma_id === selectedFreqTurmaId && c.status === 'encerrada');
   if (selectedDiscId !== 'todos') {
-    turmaChamadas = turmaChamadas.filter(c => c.disciplina_id === selectedDiscId);
+    turmaChamadasFreq = turmaChamadasFreq.filter(c => c.disciplina_id === selectedDiscId);
   }
-  const totalChamadas = turmaChamadas.length;
-  const totalPeriodos = selectedPeriodo === 'todos' ? totalChamadas * 2 : totalChamadas;
+  const totalChamadasFreq = turmaChamadasFreq.length;
+  const totalPeriodosFreq = selectedPeriodo === 'todos' ? totalChamadasFreq * 2 : totalChamadasFreq;
 
-  // Compute stats per student
-  const studentStats = turmaAlunosList.map(aluno => {
-    let studentPresencas = presencas.filter(p => p.aluno_id === aluno.id && turmaChamadas.some(c => c.id === p.chamada_id));
+  const studentStats = turmaAlunosListFreq.map(aluno => {
+    let studentPresencas = presencas.filter(p => p.aluno_id === aluno.id && turmaChamadasFreq.some(c => c.id === p.chamada_id));
     if (selectedPeriodo !== 'todos') {
       studentPresencas = studentPresencas.filter(p => p.periodo === selectedPeriodo);
     }
     const presentes = studentPresencas.filter(p => p.status === 'presente' || p.status === 'justificada').length;
     const faltas = studentPresencas.filter(p => p.status === 'falta').length;
-    const frequencia = totalPeriodos > 0 ? (presentes / totalPeriodos) * 100 : 100;
+    const frequencia = totalPeriodosFreq > 0 ? (presentes / totalPeriodosFreq) * 100 : 100;
 
     return {
       aluno,
@@ -64,9 +422,9 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
   const filteredStats = filtroAlerta ? studentStats.filter(s => s.frequencia < 75) : studentStats;
 
-  const exportPDF = () => {
+  const exportPDFOriginal = () => {
     const doc = new jsPDF();
-    doc.text(`Relatório de Frequência - Turma ${turmaObj?.nome || ''}`, 14, 20);
+    doc.text(`Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''}`, 14, 20);
     autoTable(doc, {
       startY: 25,
       head: [['RA', 'Nome do Aluno', 'Presenças / Justificadas', 'Faltas', 'Frequência (%)']],
@@ -78,10 +436,10 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         `${s.frequencia.toFixed(1)}%`
       ]),
     });
-    doc.save(`relatorio_frequencia_${turmaObj?.nome || 'turma'}.pdf`);
+    doc.save(`relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.pdf`);
   };
 
-  const exportExcel = () => {
+  const exportExcelOriginal = () => {
     const wsData = studentStats.map(s => ({
       RA: s.aluno.ra,
       Nome: s.aluno.nome,
@@ -92,110 +450,884 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const ws = XLSX.utils.json_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Frequência');
-    XLSX.writeFile(wb, `relatorio_frequencia_${turmaObj?.nome || 'turma'}.xlsx`);
+    XLSX.writeFile(wb, `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.xlsx`);
   };
+
+  const limparFiltrosChamadas = () => {
+    setFiltroDia('');
+    setFiltroTurmaId('todas');
+    setFiltroHorarioTipo('todos');
+    setFiltroHoraEspecifica('');
+    setFiltroStatus('todos');
+    setBuscaChamada('');
+  };
+
+  const temFiltroAtivo = Boolean(
+    filtroDia ||
+    filtroTurmaId !== 'todas' ||
+    filtroHorarioTipo !== 'todos' ||
+    filtroHoraEspecifica ||
+    filtroStatus !== 'todos' ||
+    buscaChamada
+  );
 
   return (
     <div className="space-y-6 pb-20">
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Alertas de Notificação */}
+      {mensagemSucesso && (
+        <div className="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs px-4 py-3 rounded-2xl flex items-center justify-between shadow-lg animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <span>{mensagemSucesso}</span>
+          </div>
+          <button onClick={() => setMensagemSucesso(null)} className="text-emerald-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {mensagemErro && (
+        <div className="bg-red-500/20 border border-red-500/40 text-red-300 text-xs px-4 py-3 rounded-2xl flex items-center justify-between shadow-lg animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <XCircle className="w-4 h-4 text-red-400" />
+            <span>{mensagemErro}</span>
+          </div>
+          <button onClick={() => setMensagemErro(null)} className="text-red-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Header Principal com Abas de Navegação */}
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
             <div className="w-10 h-10 rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center">
               <BarChart2 className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold">Relatórios & Frequência</h1>
-              <p className="text-xs text-[#8CA0BD]">Acompanhamento de frequência baseado em aulas encerradas</p>
+              <h1 className="text-xl font-bold">Relatórios Acadêmicos</h1>
+              <p className="text-xs text-[#8CA0BD]">
+                Relatórios detalhados de chamadas e histórico de frequência dos alunos
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
-          <select
-            value={selectedDiscId}
-            onChange={(e) => setSelectedDiscId(e.target.value)}
-            className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
-          >
-            <option value="todos">Todas as Disciplinas</option>
-            {disciplinas.map(d => (
-              <option key={d.id} value={d.id}>{d.nome}</option>
-            ))}
-          </select>
-
-          <select
-            value={selectedPeriodo}
-            onChange={(e) => setSelectedPeriodo(e.target.value as any)}
-            className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
-          >
-            <option value="todos">1ª & 2ª Aula</option>
-            <option value="1a">Apenas 1ª Aula</option>
-            <option value="2a">Apenas 2ª Aula</option>
-          </select>
-
+        {/* Abas Alternadoras */}
+        <div className="flex items-center p-1 bg-[var(--color-bg-header)] border border-white/10 rounded-2xl self-start md:self-auto">
           <button
-            onClick={() => setFiltroAlerta(!filtroAlerta)}
-            className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all ${
-              filtroAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD]'
+            onClick={() => setActiveTab('relatorios_chamadas')}
+            className={`flex items-center gap-2 py-2 px-4 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'relatorios_chamadas'
+                ? 'bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] shadow-md'
+                : 'text-[#8CA0BD] hover:text-white'
             }`}
           >
-            <AlertTriangle className="w-4 h-4" />
-            <span>Alerta &lt;75%</span>
+            <FileText className="w-4 h-4" />
+            <span>Relatórios de Chamadas</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/20 text-current">
+              {chamadasFiltradas.length}
+            </span>
           </button>
 
           <button
-            onClick={exportPDF}
-            className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
+            onClick={() => setActiveTab('frequencia_alunos')}
+            className={`flex items-center gap-2 py-2 px-4 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'frequencia_alunos'
+                ? 'bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] shadow-md'
+                : 'text-[#8CA0BD] hover:text-white'
+            }`}
           >
-            <Download className="w-4 h-4 text-[var(--color-primary)]" />
-            <span>Exportar PDF</span>
-          </button>
-
-          <button
-            onClick={exportExcel}
-            className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Exportar Excel</span>
+            <Users className="w-4 h-4" />
+            <span>Frequência por Aluno</span>
           </button>
         </div>
       </div>
 
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-              <th className="py-3 px-4">RA</th>
-              <th className="py-3 px-4">Aluno</th>
-              <th className="py-3 px-4 text-center">Presenças / Justificadas</th>
-              <th className="py-3 px-4 text-center">Faltas</th>
-              <th className="py-3 px-4 text-center">Frequência</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/5">
-            {filteredStats.map(({ aluno, presentes, faltas, frequencia }) => {
-              const isAlerta = frequencia < 75;
-              return (
-                <tr key={aluno.id} className="hover:bg-white/[0.02]">
-                  <td className="py-3 px-4 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
-                  <td className="py-3 px-4 font-medium text-white flex items-center gap-2">
-                    {aluno.nome}
-                    {isAlerta && (
-                      <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold">
-                        Abaixo de 75%
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-center text-emerald-400 font-semibold">{presentes}</td>
-                  <td className="py-3 px-4 text-center text-red-400 font-semibold">{faltas}</td>
-                  <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>
-                    {frequencia.toFixed(1)}%
-                  </td>
+      {/* ========================================================================= */}
+      {/* ABA 1: RELATÓRIOS DE CHAMADAS (FILTRO POR DIA, TURMA E HORÁRIO + EXCLUSÃO) */}
+      {/* ========================================================================= */}
+      {activeTab === 'relatorios_chamadas' && (
+        <div className="space-y-6">
+          {/* Barra de Filtros: Dia, Turma, Horário e Ações */}
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
+                <Filter className="w-4 h-4 text-[var(--color-primary)]" />
+                <span>Filtros de Apresentação</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {temFiltroAtivo && (
+                  <button
+                    onClick={limparFiltrosChamadas}
+                    className="text-xs text-amber-400 hover:text-amber-300 font-medium px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 transition-all flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Limpar Filtros</span>
+                  </button>
+                )}
+                <button
+                  onClick={exportarRelatorioChamadasPDF}
+                  disabled={chamadasFiltradas.length === 0}
+                  className="py-1.5 px-3 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5 disabled:opacity-40"
+                  title="Exportar Lista Filtrada em PDF"
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                  <span className="hidden sm:inline">Exportar PDF</span>
+                </button>
+                <button
+                  onClick={exportarRelatorioChamadasExcel}
+                  disabled={chamadasFiltradas.length === 0}
+                  className="py-1.5 px-3 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5 disabled:opacity-40"
+                  title="Exportar Lista Filtrada em Excel"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Exportar Excel</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Grid de Controles de Filtro: Dia, Turma, Horário */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* 1. FILTRANDO POR DIA */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#8CA0BD] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                  <span>Filtrar por Dia</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={filtroDia}
+                    onChange={(e) => setFiltroDia(e.target.value)}
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2.5 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
+                  />
+                  {filtroDia && (
+                    <button
+                      onClick={() => setFiltroDia('')}
+                      className="p-2 text-[#8CA0BD] hover:text-white rounded-xl bg-white/5 border border-white/10"
+                      title="Ver todos os dias"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 2. FILTRANDO POR TURMA */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#8CA0BD] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                  <span>Filtrar por Turma</span>
+                </label>
+                <select
+                  value={filtroTurmaId}
+                  onChange={(e) => setFiltroTurmaId(e.target.value)}
+                  className="w-full bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2.5 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
+                >
+                  <option value="todas">Todas as Turmas ({turmas.length})</option>
+                  {turmas.map(t => (
+                    <option key={t.id} value={t.id}>
+                      {t.nome} ({t.semestre})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 3. FILTRANDO POR HORÁRIO */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#8CA0BD] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                  <span>Filtrar por Horário</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={filtroHorarioTipo}
+                    onChange={(e) => setFiltroHorarioTipo(e.target.value as any)}
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2.5 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
+                  >
+                    <option value="todos">Todos os Horários</option>
+                    <option value="manha">Manhã (06h - 12h)</option>
+                    <option value="tarde">Tarde (12h - 18h)</option>
+                    <option value="noite">Noite (18h - 23h)</option>
+                    <option value="especifico">Hora Específica...</option>
+                  </select>
+                  {filtroHorarioTipo === 'especifico' && (
+                    <input
+                      type="time"
+                      value={filtroHoraEspecifica}
+                      onChange={(e) => setFiltroHoraEspecifica(e.target.value)}
+                      placeholder="08:00"
+                      className="w-28 bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-2 py-2.5 focus:outline-none focus:border-[var(--color-primary)]"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* 4. BUSCA E STATUS */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#8CA0BD] flex items-center gap-1.5">
+                  <Search className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                  <span>Buscar Disciplina / Tema</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={buscaChamada}
+                    onChange={(e) => setBuscaChamada(e.target.value)}
+                    placeholder="Ex: Anatomia, Prof, BMF4..."
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl pl-8 pr-3 py-2.5 focus:outline-none focus:border-[var(--color-primary)] transition-colors"
+                  />
+                  <Search className="w-3.5 h-3.5 text-[#8CA0BD] absolute left-2.5 top-3" />
+                  {buscaChamada && (
+                    <button
+                      onClick={() => setBuscaChamada('')}
+                      className="absolute right-2 top-2.5 text-[#8CA0BD] hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Atalhos Rápidos de Filtro de Dia */}
+            <div className="flex items-center gap-2 pt-1 flex-wrap text-xs">
+              <span className="text-[11px] text-[#8CA0BD]">Atalhos rápidos de dia:</span>
+              <button
+                onClick={() => {
+                  const hoje = new Date().toISOString().slice(0, 10);
+                  setFiltroDia(hoje);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all ${
+                  filtroDia === new Date().toISOString().slice(0, 10)
+                    ? 'bg-[var(--color-primary)]/20 text-[var(--color-primary)] border-[var(--color-primary)]/40'
+                    : 'bg-white/5 border-white/10 text-[#8CA0BD] hover:text-white'
+                }`}
+              >
+                Hoje
+              </button>
+              <button
+                onClick={() => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - 1);
+                  setFiltroDia(d.toISOString().slice(0, 10));
+                }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-white transition-all"
+              >
+                Ontem
+              </button>
+              <button
+                onClick={() => setFiltroDia('')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all ${
+                  !filtroDia
+                    ? 'bg-white/15 text-white border-white/20'
+                    : 'bg-white/5 border-white/10 text-[#8CA0BD] hover:text-white'
+                }`}
+              >
+                Todos os Dias
+              </button>
+
+              <div className="ml-auto flex items-center gap-2">
+                <span className="text-[11px] text-[#8CA0BD]">Status:</span>
+                <button
+                  onClick={() => setFiltroStatus('todos')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                    filtroStatus === 'todos' ? 'bg-white/20 text-white' : 'text-[#8CA0BD] hover:text-white'
+                  }`}
+                >
+                  Todos
+                </button>
+                <button
+                  onClick={() => setFiltroStatus('encerrada')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                    filtroStatus === 'encerrada' ? 'bg-sky-500/20 text-sky-300 font-bold' : 'text-[#8CA0BD] hover:text-white'
+                  }`}
+                >
+                  Encerradas
+                </button>
+                <button
+                  onClick={() => setFiltroStatus('aberta')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                    filtroStatus === 'aberta' ? 'bg-emerald-500/20 text-emerald-300 font-bold' : 'text-[#8CA0BD] hover:text-white'
+                  }`}
+                >
+                  Abertas
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* LISTAGEM DOS RELATÓRIOS DE CHAMADAS */}
+          {chamadasFiltradas.length === 0 ? (
+            <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-12 text-center space-y-3 shadow-xl">
+              <div className="w-14 h-14 rounded-2xl bg-white/5 text-[#8CA0BD] flex items-center justify-center mx-auto">
+                <FileText className="w-7 h-7" />
+              </div>
+              <h3 className="text-base font-bold text-white">Nenhum relatório de chamada encontrado</h3>
+              <p className="text-xs text-[#8CA0BD] max-w-md mx-auto">
+                Não há sessões de chamadas que correspondam aos filtros de dia, turma ou horário selecionados.
+              </p>
+              {temFiltroAtivo && (
+                <button
+                  onClick={limparFiltrosChamadas}
+                  className="py-2 px-4 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs inline-flex items-center gap-2 hover:opacity-95"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Limpar Filtros e Ver Todos</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-xs text-[#8CA0BD] px-2">
+                <span>
+                  Apresentando <strong className="text-white">{chamadasFiltradas.length}</strong> {chamadasFiltradas.length === 1 ? 'relatório de chamada' : 'relatórios de chamadas'}
+                </span>
+                <span>Mais recentes primeiro</span>
+              </div>
+
+              {/* Grid de Cards de Relatórios */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {chamadasFiltradas.map((c) => {
+                  const turma = turmasMap.get(c.turma_id);
+                  const disc = discMap.get(c.disciplina_id);
+                  const prof = c.professor_id ? profMap.get(c.professor_id) : null;
+                  const stats = getChamadaStats(c);
+                  const isAberta = c.status === 'aberta';
+                  const horarioFormatado = formatarHorario(c);
+                  const dataFormatada = formatarData(c.data_aula);
+                  const turno = classificarTurno(c.hora_inicio || (c.created_at ? new Date(c.created_at).toTimeString().slice(0, 5) : null));
+
+                  return (
+                    <div
+                      key={c.id}
+                      className={`bg-[var(--color-surface)] border rounded-3xl p-5 shadow-xl transition-all flex flex-col justify-between gap-4 hover:border-white/20 ${
+                        isAberta ? 'border-emerald-500/30 ring-1 ring-emerald-500/20' : 'border-white/10'
+                      }`}
+                    >
+                      {/* Topo do Card: Data, Horário e Badges */}
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            {/* Dia e Horário em Destaque */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/5 border border-white/10 text-white font-bold text-xs">
+                                <Calendar className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                                {dataFormatada}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/5 border border-white/10 text-[#E6EDF7] font-semibold text-xs">
+                                <Clock className="w-3.5 h-3.5 text-amber-400" />
+                                {horarioFormatado}
+                              </span>
+                              {turno !== 'desconhecido' && (
+                                <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-lg ${
+                                  turno === 'manha'
+                                    ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
+                                    : turno === 'tarde'
+                                    ? 'bg-sky-500/10 text-sky-300 border border-sky-500/20'
+                                    : 'bg-purple-500/10 text-purple-300 border border-purple-500/20'
+                                }`}>
+                                  {turno === 'manha' ? 'Manhã' : turno === 'tarde' ? 'Tarde' : 'Noite'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Status Badge */}
+                          <div className="shrink-0">
+                            {isAberta ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold animate-pulse">
+                                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                                Aberta
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-medium">
+                                Encerrada
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Turma, Disciplina e Tema */}
+                        <div className="pt-1">
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <span className="text-xs font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2.5 py-0.5 rounded-lg border border-[var(--color-primary)]/20">
+                              {turma?.nome || 'Turma não identificada'}
+                            </span>
+                            <span className="text-xs font-semibold text-white">
+                              {disc?.nome || 'Disciplina'}
+                            </span>
+                            {c.categoria && (
+                              <span className="text-[10px] font-semibold text-[#8CA0BD] uppercase px-2 py-0.5 rounded bg-white/5 border border-white/5">
+                                {c.categoria === 'pratica' ? (c.laboratorio ? `Prática (${c.laboratorio})` : 'Prática') : 'Teórica'}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-sm font-bold text-white line-clamp-1">
+                            {c.titulo || (c.subtipo === 'atividade_pratica' ? 'Atividade Prática' : 'Aula Regular')}
+                          </h3>
+
+                          {prof && (
+                            <p className="text-xs text-[#8CA0BD] mt-0.5">
+                              Docente: <span className="text-slate-300 font-medium">{prof.nome}</span>
+                            </p>
+                          )}
+                          {c.codigo && (
+                            <p className="text-[11px] font-mono text-[#8CA0BD] mt-0.5">
+                              Código da Aula: <strong className="text-amber-300">{c.codigo}</strong>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Métricas de Frequência da Aula */}
+                      <div className="bg-[var(--color-bg-header)] border border-white/5 rounded-2xl p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[#8CA0BD] font-medium">Frequência da Sessão</span>
+                          <span className="text-white font-bold text-sm">
+                            {stats.taxaPresenca.toFixed(1)}%
+                          </span>
+                        </div>
+
+                        {/* Barra de Progresso */}
+                        <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              stats.taxaPresenca >= 75
+                                ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                                : 'bg-gradient-to-r from-red-500 to-amber-500'
+                            }`}
+                            style={{ width: `${Math.min(stats.taxaPresenca, 100)}%` }}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
+                          <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl py-1.5 px-2">
+                            <span className="block text-emerald-400 font-bold text-sm">{stats.presentesCount}</span>
+                            <span className="text-[10px] text-emerald-300/80 uppercase">Presentes</span>
+                          </div>
+                          <div className="bg-red-500/10 border border-red-500/20 rounded-xl py-1.5 px-2">
+                            <span className="block text-red-400 font-bold text-sm">{stats.faltasCount}</span>
+                            <span className="text-[10px] text-red-300/80 uppercase">Faltas</span>
+                          </div>
+                          <div className="bg-white/5 border border-white/10 rounded-xl py-1.5 px-2">
+                            <span className="block text-white font-bold text-sm">{stats.totalAlunos}</span>
+                            <span className="text-[10px] text-[#8CA0BD] uppercase">Alunos Total</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Botões de Ação do Card: Detalhes & Exclusão */}
+                      <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2">
+                        <button
+                          onClick={() => setChamadaDetalhes(c)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                          <span>Ver Lista Completa</span>
+                        </button>
+
+                        {/* FUNCIONALIDADE DE EXCLUSÃO PARA CADA RELATÓRIO */}
+                        <button
+                          onClick={() => setChamadaParaExcluir(c)}
+                          className="py-2 px-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-medium text-xs hover:bg-red-500/20 hover:text-red-300 transition-colors flex items-center gap-1.5"
+                          title="Excluir este relatório de chamada"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Excluir</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* ABA 2: FREQUÊNCIA POR ALUNO (MANTIDA 100% COM TODAS AS FUNCIONALIDADES) */}
+      {/* ========================================================================= */}
+      {activeTab === 'frequencia_alunos' && (
+        <div className="space-y-6">
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-white">Frequência Consolidada dos Alunos</h2>
+              <p className="text-xs text-[#8CA0BD]">
+                Acompanhamento individual acumulado por disciplina e período para a turma selecionada
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 flex-wrap">
+              {/* Seletor de Turma da Frequência */}
+              <select
+                value={selectedFreqTurmaId}
+                onChange={(e) => setSelectedFreqTurmaId(e.target.value)}
+                className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
+              >
+                {turmas.map(t => (
+                  <option key={t.id} value={t.id}>{t.nome}</option>
+                ))}
+              </select>
+
+              <select
+                value={selectedDiscId}
+                onChange={(e) => setSelectedDiscId(e.target.value)}
+                className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
+              >
+                <option value="todos">Todas as Disciplinas</option>
+                {disciplinas.map(d => (
+                  <option key={d.id} value={d.id}>{d.nome}</option>
+                ))}
+              </select>
+
+              <select
+                value={selectedPeriodo}
+                onChange={(e) => setSelectedPeriodo(e.target.value as any)}
+                className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
+              >
+                <option value="todos">1ª & 2ª Aula</option>
+                <option value="1a">Apenas 1ª Aula</option>
+                <option value="2a">Apenas 2ª Aula</option>
+              </select>
+
+              <button
+                onClick={() => setFiltroAlerta(!filtroAlerta)}
+                className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all ${
+                  filtroAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD]'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4" />
+                <span>Alerta &lt;75%</span>
+              </button>
+
+              <button
+                onClick={exportPDFOriginal}
+                className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
+              >
+                <Download className="w-4 h-4 text-[var(--color-primary)]" />
+                <span>Exportar PDF</span>
+              </button>
+
+              <button
+                onClick={exportExcelOriginal}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center gap-2"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Exportar Excel</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
+            <div className="mb-4 flex items-center justify-between text-xs text-[#8CA0BD]">
+              <span>Turma: <strong className="text-white">{turmaObjFreq?.nome || 'Nenhuma'}</strong> ({turmaAlunosListFreq.length} alunos)</span>
+              <span>Aulas encerradas contabilizadas: <strong className="text-white">{totalChamadasFreq}</strong></span>
+            </div>
+
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
+                  <th className="py-3 px-4">RA</th>
+                  <th className="py-3 px-4">Aluno</th>
+                  <th className="py-3 px-4 text-center">Presenças / Justificadas</th>
+                  <th className="py-3 px-4 text-center">Faltas</th>
+                  <th className="py-3 px-4 text-center">Frequência</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filteredStats.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-xs text-[#8CA0BD]">
+                      Nenhum aluno encontrado para os critérios selecionados.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStats.map(({ aluno, presentes, faltas, frequencia }) => {
+                    const isAlerta = frequencia < 75;
+                    return (
+                      <tr key={aluno.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-4 font-mono text-xs text-[#8CA0BD]">{aluno.ra}</td>
+                        <td className="py-3 px-4 font-medium text-white flex items-center gap-2">
+                          {aluno.nome}
+                          {isAlerta && (
+                            <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold">
+                              Abaixo de 75%
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center text-emerald-400 font-semibold">{presentes}</td>
+                        <td className="py-3 px-4 text-center text-red-400 font-semibold">{faltas}</td>
+                        <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>
+                          {frequencia.toFixed(1)}%
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DE RELATÓRIO */}
+      {/* ========================================================================= */}
+      {chamadaParaExcluir && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[var(--color-surface)] border border-red-500/30 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center shrink-0">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Excluir Relatório de Chamada?</h3>
+                <p className="text-xs text-[#8CA0BD]">Esta operação não poderá ser revertida</p>
+              </div>
+            </div>
+
+            <div className="bg-[var(--color-bg-header)] border border-white/5 rounded-2xl p-4 text-xs space-y-2 text-[#E6EDF7]">
+              <div className="flex justify-between">
+                <span className="text-[#8CA0BD]">Data da Aula:</span>
+                <strong className="text-white">{formatarData(chamadaParaExcluir.data_aula)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8CA0BD]">Horário:</span>
+                <strong className="text-white">{formatarHorario(chamadaParaExcluir)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8CA0BD]">Turma:</span>
+                <strong className="text-white">{turmasMap.get(chamadaParaExcluir.turma_id)?.nome || 'Turma'}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8CA0BD]">Disciplina:</span>
+                <strong className="text-white">{discMap.get(chamadaParaExcluir.disciplina_id)?.nome || 'Disciplina'}</strong>
+              </div>
+              {chamadaParaExcluir.titulo && (
+                <div className="flex justify-between">
+                  <span className="text-[#8CA0BD]">Tema:</span>
+                  <strong className="text-white truncate max-w-[200px]">{chamadaParaExcluir.titulo}</strong>
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-red-300/90 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+              A exclusão deste relatório removerá permanentemente a sessão de chamada e todas as presenças ou faltas associadas a esta aula.
+            </p>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setChamadaParaExcluir(null)}
+                disabled={excluindo}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmarExclusao}
+                disabled={excluindo}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-xs shadow-lg shadow-red-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {excluindo ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Excluindo...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Confirmar Exclusão</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE DETALHES COMPLETOS DA CHAMADA (LISTA DE ALUNOS) */}
+      {/* ========================================================================= */}
+      {chamadaDetalhes && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-[var(--color-surface)] border border-white/15 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in fade-in zoom-in-95">
+            {/* Header do Modal */}
+            <div className="p-5 border-b border-white/10 flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[var(--color-primary)]/10 text-[var(--color-primary)] font-bold text-xs border border-[var(--color-primary)]/20">
+                    {turmasMap.get(chamadaDetalhes.turma_id)?.nome}
+                  </span>
+                  <span className="text-xs text-[#8CA0BD]">
+                    {discMap.get(chamadaDetalhes.disciplina_id)?.nome}
+                  </span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                    chamadaDetalhes.status === 'aberta' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
+                  }`}>
+                    {chamadaDetalhes.status === 'aberta' ? 'Aberta' : 'Encerrada'}
+                  </span>
+                </div>
+                <h2 className="text-lg font-bold text-white">
+                  {chamadaDetalhes.titulo || 'Relatório Detalhado da Chamada'}
+                </h2>
+                <p className="text-xs text-[#8CA0BD]">
+                  Data: <strong className="text-white">{formatarData(chamadaDetalhes.data_aula)}</strong> · Horário: <strong className="text-white">{formatarHorario(chamadaDetalhes)}</strong>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => exportarChamadaIndividualPDF(chamadaDetalhes)}
+                  className="p-2 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-colors"
+                  title="Exportar esta chamada em PDF"
+                >
+                  <Download className="w-4 h-4 text-[var(--color-primary)]" />
+                </button>
+                <button
+                  onClick={() => setChamadaDetalhes(null)}
+                  className="p-2 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-white transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Conteúdo do Modal: Tabela de Alunos */}
+            <div className="p-5 overflow-y-auto flex-1 space-y-4">
+              {(() => {
+                const stats = getChamadaStats(chamadaDetalhes);
+                const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === chamadaDetalhes.turma_id).map(ta => ta.aluno_id));
+                const alunosChamada = alunos.filter(a => alunoIdsInTurma.has(a.id)).sort((a, b) => a.nome.localeCompare(b.nome));
+                const chamadaPresencas = presencas.filter(p => p.chamada_id === chamadaDetalhes.id);
+
+                return (
+                  <>
+                    {/* Resumo Rápido */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="bg-[var(--color-bg-header)] border border-white/5 rounded-2xl p-3 text-center">
+                        <span className="text-xs text-[#8CA0BD] block">Total de Alunos</span>
+                        <strong className="text-lg text-white font-bold">{stats.totalAlunos}</strong>
+                      </div>
+                      <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-3 text-center">
+                        <span className="text-xs text-emerald-300/80 block">Presentes</span>
+                        <strong className="text-lg text-emerald-400 font-bold">{stats.presentesCount}</strong>
+                      </div>
+                      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-3 text-center">
+                        <span className="text-xs text-red-300/80 block">Faltas</span>
+                        <strong className="text-lg text-red-400 font-bold">{stats.faltasCount}</strong>
+                      </div>
+                      <div className="bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-3 text-center">
+                        <span className="text-xs text-[var(--color-primary)]/80 block">Frequência</span>
+                        <strong className="text-lg text-[var(--color-primary)] font-bold">{stats.taxaPresenca.toFixed(1)}%</strong>
+                      </div>
+                    </div>
+
+                    {/* Tabela de Presenças da Sessão */}
+                    <div className="border border-white/10 rounded-2xl overflow-hidden bg-[var(--color-bg-header)]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-white/5 border-b border-white/10 text-[#8CA0BD] font-semibold uppercase tracking-wider">
+                          <tr>
+                            <th className="py-2.5 px-3">RA</th>
+                            <th className="py-2.5 px-3">Aluno</th>
+                            <th className="py-2.5 px-3 text-center">1ª Aula</th>
+                            <th className="py-2.5 px-3 text-center">2ª Aula</th>
+                            <th className="py-2.5 px-3 text-center">Origem</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {alunosChamada.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-6 text-center text-[#8CA0BD]">
+                                Nenhum aluno vinculado a esta turma.
+                              </td>
+                            </tr>
+                          ) : (
+                            alunosChamada.map(aluno => {
+                              const p1 = chamadaPresencas.find(p => p.aluno_id === aluno.id && p.periodo === '1a');
+                              const p2 = chamadaPresencas.find(p => p.aluno_id === aluno.id && p.periodo === '2a');
+
+                              const renderTag = (p?: Presenca) => {
+                                if (!p) return <span className="text-slate-500 font-mono text-[10px]">--</span>;
+                                if (p.status === 'presente') {
+                                  return (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                                      <Check className="w-3 h-3" /> P
+                                    </span>
+                                  );
+                                }
+                                if (p.status === 'justificada') {
+                                  return (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                                      J
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/20 text-red-300">
+                                    <X className="w-3 h-3" /> F
+                                  </span>
+                                );
+                              };
+
+                              const origemText = (p?: Presenca) => {
+                                if (!p) return '-';
+                                if (p.origem === 'qr_dinamico') return 'QR Dinâmico';
+                                if (p.origem === 'leitura_professor') return 'Leitura Prof';
+                                return 'Manual';
+                              };
+
+                              return (
+                                <tr key={aluno.id} className="hover:bg-white/[0.02]">
+                                  <td className="py-2 px-3 font-mono text-[#8CA0BD]">{aluno.ra}</td>
+                                  <td className="py-2 px-3 font-medium text-white">{aluno.nome}</td>
+                                  <td className="py-2 px-3 text-center">{renderTag(p1)}</td>
+                                  <td className="py-2 px-3 text-center">{renderTag(p2)}</td>
+                                  <td className="py-2 px-3 text-center text-[#8CA0BD] text-[11px]">
+                                    {origemText(p1 || p2)}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Rodapé do Modal com Ações */}
+            <div className="p-4 border-t border-white/10 flex items-center justify-between gap-3 bg-[var(--color-bg-header)]/50 rounded-b-3xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setChamadaParaExcluir(chamadaDetalhes);
+                }}
+                className="py-2 px-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-xs hover:bg-red-500/20 transition-all flex items-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Excluir este Relatório</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setChamadaDetalhes(null)}
+                className="py-2 px-5 rounded-xl bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

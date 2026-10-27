@@ -17,6 +17,7 @@ if (!supabaseAnonKey || supabaseAnonKey === 'your-anon-key') missingSupabaseVars
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
+        storage: window.sessionStorage,
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,

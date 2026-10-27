@@ -244,6 +244,8 @@ export const dbOps = {
     return data;
   },
   async excluirChamada(id: string) {
+    const { error: presencaErr } = await supabase.from('presencas').delete().eq('chamada_id', id);
+    if (presencaErr) console.warn('Aviso ao excluir presenças da chamada:', presencaErr);
     const { error } = await supabase.from('chamadas').delete().eq('id', id);
     if (error) throw error;
   },
