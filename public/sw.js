@@ -11,7 +11,6 @@ const CASCA = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/favicon.svg',
-  '/abertura-v2.jpg'
 ];
 
 self.addEventListener('install', (e) => {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ABERTURA_IMG } from '../assets/aberturaImagem';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -35,7 +36,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       style={{ opacity: saindo ? 0 : 1, pointerEvents: saindo ? 'none' : 'auto' }}
     >
       <img
-        src="/abertura-v2.jpg"
+        src={ABERTURA_IMG}
         alt=""
         draggable={false}
         className="h-full w-full object-cover"
