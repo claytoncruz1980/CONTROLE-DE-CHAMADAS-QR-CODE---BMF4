@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Turma, Professor } from '../types/db';
 import { BotaoInstalarCabecalho } from './InstalarApp';
-import { Clock, Calendar, Volume2, VolumeX, LogOut, HelpCircle, Search, ChevronDown, MoreVertical, Settings, Play } from 'lucide-react';
+import { Clock, Calendar, Volume2, VolumeX, LogOut, HelpCircle, Search, ChevronDown, MoreVertical, Settings, Play, Sparkles } from 'lucide-react';
+import { alternarProximoFundo } from './FundoSorteado';
 
 interface HeaderProps {
   currentProfessor: Professor | null;
@@ -149,6 +150,13 @@ export const Header: React.FC<HeaderProps> = ({
                       <span>Som: {soundEnabled ? 'Ligado' : 'Desligado'}</span>
                     </button>
                     <button
+                      onClick={() => { alternarProximoFundo(); setIsMenuOpen(false); }}
+                      className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
+                    >
+                      <Sparkles className="w-4 h-4 text-[var(--color-primary)]" />
+                      <span>Trocar Fundo Rotativo</span>
+                    </button>
+                    <button
                       onClick={() => { onOpenSettings(); setIsMenuOpen(false); }}
                       className="w-full text-left px-3 py-2.5 text-xs text-white hover:bg-white/5 rounded-lg flex items-center gap-2.5"
                     >
@@ -253,6 +261,9 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button onClick={onToggleSound} className={`p-2 rounded-xl border transition-colors shadow-sm ${soundEnabled ? 'bg-[var(--color-primary)]/15 border-[var(--color-primary)]/40 text-[var(--color-primary)]' : 'bg-[var(--color-surface)] border-white/10 text-[#8CA0BD]'}`} title="Som">
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <button onClick={alternarProximoFundo} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white hover:border-[var(--color-primary)]/40 transition-colors shadow-sm" title="Trocar Fundo Rotativo">
+              <Sparkles className="w-4 h-4 text-[var(--color-primary)]" />
             </button>
             <button onClick={onOpenHelp} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm" title="Ajuda">
               <HelpCircle className="w-4 h-4" />

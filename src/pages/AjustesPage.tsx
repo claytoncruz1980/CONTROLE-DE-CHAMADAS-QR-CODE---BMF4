@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Turma, Disciplina, Professor, Atividade } from '../types/db';
 import { dbOps } from '../data/repository';
 import { CartaoInstalarApp } from '../components/InstalarApp';
-import { Sliders, RefreshCw, CheckCircle, Database, Plus, AlertCircle } from 'lucide-react';
+import { Sliders, RefreshCw, CheckCircle, Database, Plus, AlertCircle, Image as ImageIcon } from 'lucide-react';
+import { FUNDOS_ROTATIVOS, alternarProximoFundo, selecionarFundoPorIndex, alternarRotacaoFundo } from '../components/FundoSorteado';
 
 interface AjustesPageProps {
   turmas: Turma[];
@@ -28,6 +29,47 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
   const [seedSuccess, setSeedSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  // Fundo Rotativo State
+  const [rotacaoAtiva, setRotacaoAtiva] = useState(() => {
+    try {
+      return localStorage.getItem('bmf4_fundo_rotativo_ativo') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  const [fAtualIdx, setFAtualIdx] = useState(() => {
+    try {
+      const s = localStorage.getItem('bmf4_fundo_index');
+      return s ? parseInt(s, 10) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  useEffect(() => {
+    const handleSet = (e: any) => {
+      if (typeof e.detail === 'number') setFAtualIdx(e.detail);
+    };
+    window.addEventListener('bmf4:set-fundo', handleSet);
+    return () => window.removeEventListener('bmf4:set-fundo', handleSet);
+  }, []);
+
+  const handleAlternarRotacao = () => {
+    alternarRotacaoFundo();
+    setRotacaoAtiva(prev => !prev);
+  };
+
+  const handleProximoFundo = () => {
+    alternarProximoFundo();
+    setFAtualIdx(prev => (prev + 1) % FUNDOS_ROTATIVOS.length);
+  };
+
+  const handleEscolherFundo = (idx: number) => {
+    selecionarFundoPorIndex(idx);
+    setFAtualIdx(idx);
+  };
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -137,8 +179,10 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
       </div>
 
       {/* Preferências Visuais & Sonoras */}
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-        <h2 className="text-lg font-bold">Preferências do Usuário</h2>
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
+        <h2 className="text-lg font-bold">Preferências Visuais & Sonoras</h2>
+
+        {/* Som de Presença */}
         <div className="flex items-center justify-between bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
           <div>
             <div className="font-medium text-white text-sm">Som de Confirmação de Presença</div>
@@ -152,6 +196,84 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
           >
             {soundEnabled ? 'Ligado' : 'Desligado'}
           </button>
+        </div>
+
+        {/* Fundo Rotativo do App */}
+        <div className="bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="font-medium text-white text-sm flex items-center gap-2">
+                <span>Fundo Rotativo do Aplicativo</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                  {rotacaoAtiva ? 'Rotação Ativa' : 'Fixo'}
+                </span>
+              </div>
+              <div className="text-xs text-[#8CA0BD]">
+                Alterna automaticamente entre papéis de parede temáticos de Medicina e Neurociência a cada 25 segundos
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={handleAlternarRotacao}
+                className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all border ${
+                  rotacaoAtiva
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                    : 'bg-white/5 text-[#8CA0BD] border-white/10'
+                }`}
+              >
+                {rotacaoAtiva ? 'Pausar Rotação' : 'Ativar Rotação'}
+              </button>
+
+              <button
+                onClick={handleProximoFundo}
+                className="py-2 px-3.5 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold text-xs shadow-md hover:opacity-95 transition-all flex items-center gap-1.5"
+                title="Avançar para o próximo papel de parede agora"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Próximo Fundo</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Galeria de Miniaturas para Escolha Direta */}
+          <div className="space-y-2 pt-1">
+            <div className="text-[11px] font-semibold text-[#8CA0BD] uppercase tracking-wider">
+              Escolher Fundo Imediatamente ({FUNDOS_ROTATIVOS.length} opções):
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
+              {FUNDOS_ROTATIVOS.map((f, idx) => {
+                const isSelected = fAtualIdx === idx;
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => handleEscolherFundo(idx)}
+                    className={`relative rounded-xl overflow-hidden aspect-video border transition-all group ${
+                      isSelected
+                        ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/40 scale-102'
+                        : 'border-white/10 opacity-70 hover:opacity-100 hover:border-white/30'
+                    }`}
+                    title={f.nome}
+                  >
+                    <img
+                      src={f.path}
+                      alt={f.nome}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors" />
+                    <div className="absolute bottom-1 left-1 right-1 text-[9px] font-bold text-white bg-black/60 rounded px-1 py-0.5 truncate text-center">
+                      #{idx + 1}
+                    </div>
+                    {isSelected && (
+                      <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--color-primary)] text-[var(--color-bg-app)] flex items-center justify-center shadow">
+                        <CheckCircle className="w-3 h-3" />
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 

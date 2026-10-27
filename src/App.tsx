@@ -45,11 +45,25 @@ export default function App() {
   if (path.startsWith('/telao/') && telaoKeyParam) {
     const parts = path.split('/');
     const cId = parts[2];
-    return <PublicTelaoPage chamadaId={cId} telaoKey={telaoKeyParam} />;
+    return (
+      <>
+        <FundoSorteado />
+        <div className="relative z-10">
+          <PublicTelaoPage chamadaId={cId} telaoKey={telaoKeyParam} />
+        </div>
+      </>
+    );
   }
 
   if (checkinToken || path === '/presenca' || path === '/presenca/') {
-    return <StudentCheckinPage token={checkinToken || undefined} />;
+    return (
+      <>
+        <FundoSorteado />
+        <div className="relative z-10">
+          <StudentCheckinPage token={checkinToken || undefined} />
+        </div>
+      </>
+    );
   }
 
   return <MainContainer />;
@@ -61,7 +75,9 @@ function MainContainer() {
     <>
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       <FundoSorteado />
-      <PainelDocente />
+      <div className="relative z-10">
+        <PainelDocente />
+      </div>
     </>
   );
 }
@@ -331,7 +347,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   };
 
   return (
-    <div className="min-h-dvh bg-transparent text-[#E6EDF7] font-sans antialiased flex flex-col">
+    <div className="min-h-dvh bg-transparent text-[#E6EDF7] font-sans antialiased flex flex-col relative z-10">
       {connectionStatus !== 'synced' && (
         <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-center text-xs font-bold sticky top-0 z-50 flex items-center justify-center gap-2 shadow-md">
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
