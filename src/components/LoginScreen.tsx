@@ -72,7 +72,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
   );
 
   return (
-    <div className="min-h-screen bg-transparent text-[#E6EDF7] flex flex-col justify-between p-4 sm:p-6 relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#02081a] text-[#E6EDF7] flex flex-col justify-between p-4 sm:p-6 relative overflow-x-hidden">
       <NeuralBackground opacity={0.35} />
       {/* Top Header */}
       <div className="max-w-2xl mx-auto w-full flex items-center justify-between pt-2 pb-6">
@@ -101,7 +101,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
       </div>
 
       {/* Main Login Card */}
-      <div className="max-w-xl mx-auto w-full bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto">
+      <div className="max-w-xl mx-auto w-full bg-[#0A1530] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto">
         <div className="text-center mb-6">
           <span className="inline-block px-3 py-1 rounded-full bg-[var(--color-primary)]/10 text-[var(--color-primary)] text-xs font-medium mb-2 border border-[var(--color-primary)]/20">
             Acesso Restrito ao Sistema

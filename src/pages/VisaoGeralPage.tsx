@@ -202,7 +202,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         
         {/* Card 1: Presença média */}
-        <div className="bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
+        <div className="bg-[#0A1530] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Presença Média</span>
             <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${corPresenca}`}>
@@ -220,7 +220,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         </div>
 
         {/* Card 2: Média da turma */}
-        <div className="bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
+        <div className="bg-[#0A1530] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Média da Turma</span>
             <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
@@ -238,7 +238,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         </div>
 
         {/* Card 3: Alunos em risco */}
-        <div className="bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4 sm:col-span-2 lg:col-span-1">
+        <div className="bg-[#0A1530] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4 sm:col-span-2 lg:col-span-1">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Alunos em Risco</span>
             <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${alunosEmRisco.length > 0 ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'}`}>
@@ -258,7 +258,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Gráfico "Presença por aula" */}
-        <div className="lg:col-span-7 bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
+        <div className="lg:col-span-7 bg-[#0A1530] border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[var(--color-primary)]" />
@@ -299,7 +299,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         </div>
 
         {/* Lista de alunos em risco */}
-        <div className="lg:col-span-5 bg-[#0A1530]/85 backdrop-blur-sm border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
+        <div className="lg:col-span-5 bg-[#0A1530] border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
           <div className="flex items-center justify-between max-lg:items-start max-lg:gap-2">
             <div className="flex items-center gap-2 max-lg:flex-1 max-lg:min-w-0">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />

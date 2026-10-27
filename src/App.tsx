@@ -29,7 +29,7 @@ import { Professor } from './types/db';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { SplashScreen } from './components/SplashScreen';
-import { FundoSorteado } from './components/FundoSorteado';
+import { NeuralBackground } from './components/NeuralBackground';
 
 export default function App() {
   if (!isSupabaseConfigured) {
@@ -46,23 +46,17 @@ export default function App() {
     const parts = path.split('/');
     const cId = parts[2];
     return (
-      <>
-        <FundoSorteado />
-        <div className="relative z-10">
-          <PublicTelaoPage chamadaId={cId} telaoKey={telaoKeyParam} />
-        </div>
-      </>
+      <div className="bg-[#02081a] min-h-screen">
+        <PublicTelaoPage chamadaId={cId} telaoKey={telaoKeyParam} />
+      </div>
     );
   }
 
   if (checkinToken || path === '/presenca' || path === '/presenca/') {
     return (
-      <>
-        <FundoSorteado />
-        <div className="relative z-10">
-          <StudentCheckinPage token={checkinToken || undefined} />
-        </div>
-      </>
+      <div className="bg-[#02081a] min-h-screen">
+        <StudentCheckinPage token={checkinToken || undefined} />
+      </div>
     );
   }
 
@@ -74,7 +68,9 @@ function MainContainer() {
   return (
     <>
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
-      <FundoSorteado />
+      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[radial-gradient(ellipse_at_top,#0a1a3a_0%,#02081a_55%,#01040d_100%)]">
+        <NeuralBackground opacity={0.22} animado={false} />
+      </div>
       <div className="relative z-10">
         <PainelDocente />
       </div>

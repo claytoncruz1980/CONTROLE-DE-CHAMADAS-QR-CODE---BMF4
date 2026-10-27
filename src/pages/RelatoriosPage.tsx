@@ -781,7 +781,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs text-[#8CA0BD] px-2">
+              <div className="bg-[var(--color-surface)] border border-white/10 rounded-2xl px-4 py-3 flex items-center justify-between text-xs text-[#8CA0BD] shadow-md">
                 <span>
                   Apresentando <strong className="text-white">{chamadasFiltradas.length}</strong> {chamadasFiltradas.length === 1 ? 'relatório de chamada' : 'relatórios de chamadas'}
                 </span>

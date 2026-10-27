@@ -2,23 +2,16 @@
  * Guarda SÓ a "casca" do app (HTML, JS, CSS, ícones) para abrir rápido e instalar.
  * NUNCA guarda dados: chamadas à API (/api) e ao Supabase passam direto pela rede,
  * assim nada de aula, aluno ou presença fica "congelado" no aparelho. */
-const VERSAO = 'bmf4-v7-fundo-rotativo';
+const VERSAO = 'bmf4-v9';
 const CASCA = [
   '/',
-  '/manifest.json',
   '/manifest.webmanifest',
   '/favicon.ico',
   '/logo.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/favicon.svg',
-  '/fundos/fundo_desktop_hero.png',
-  '/fundos/fundo1.jpg',
-  '/fundos/fundo2.jpg',
-  '/fundos/fundo3.jpg',
-  '/fundos/fundo4.jpg',
-  '/fundos/fundo5.jpg',
-  '/fundos/fundo6.jpg'
+  '/abertura-v2.jpg'
 ];
 
 self.addEventListener('install', (e) => {
