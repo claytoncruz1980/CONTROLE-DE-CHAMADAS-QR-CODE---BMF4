@@ -39,8 +39,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         src={ABERTURA_IMG}
         alt=""
         draggable={false}
-        className="h-full w-full object-cover"
-        style={{ objectPosition: '14% 50%' }}
+        className="h-full w-full object-contain"
+        style={{ objectPosition: 'center' }}
       />
     </div>
   );
