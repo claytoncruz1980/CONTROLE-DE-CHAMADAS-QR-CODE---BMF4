@@ -508,6 +508,16 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         temasAula={temasAula}
         currentProfessor={currentProfessor}
         selectedTurmaId={selectedTurmaId}
+        chamadas={chamadas}
+        onContinuarChamada={(id) => {
+          setTelaoChamadaId(id);
+          setActiveTab('telao');
+          setModalAbrirAulaOpen(false);
+        }}
+        onRecarregar={() => {
+          // This should trigger a refetch if needed.
+          // Since all data hooks are used, they refetch automatically on subscription.
+        }}
         onAbrirAula={handleAbrirAula}
       />
 

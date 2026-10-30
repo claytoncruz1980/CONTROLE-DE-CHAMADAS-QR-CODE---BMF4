@@ -243,6 +243,15 @@ export const dbOps = {
     if (error) throw error;
     return data;
   },
+  async pausarChamada(id: string, pausada: boolean) {
+    const { error } = await supabase.from('chamadas').update({ pausada }).eq('id', id);
+    if (error) {
+      if (error.message.includes('pausada')) {
+        throw new Error('Rode a migração 007_pausar_chamada.sql no Supabase.');
+      }
+      throw error;
+    }
+  },
   async excluirChamada(id: string) {
     const { error: presencaErr } = await supabase.from('presencas').delete().eq('chamada_id', id);
     if (presencaErr) console.warn('Aviso ao excluir presenças da chamada:', presencaErr);

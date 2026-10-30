@@ -88,6 +88,7 @@ create table if not exists public.chamadas (
   titulo text,
   data_aula date not null default current_date,
   status text not null default 'aberta' check (status in ('aberta','encerrada')),
+  pausada boolean not null default false,
   qr_intervalo_seg integer not null default 60 check (qr_intervalo_seg between 15 and 600),
   qr_secret text not null default encode(gen_random_bytes(16),'hex'),
   telao_key text not null default encode(gen_random_bytes(16),'hex'),
@@ -705,6 +706,9 @@ begin
   if v_chamada.status <> 'aberta' then
     return json_build_object('ok', false, 'mensagem', 'Chamada encerrada pelo professor.');
   end if;
+  if v_chamada.pausada then
+    return json_build_object('ok', false, 'mensagem', 'Chamada pausada pelo professor. Aguarde a retomada e tente de novo.');
+  end if;
 
   select * into v_aluno from public.alunos where ra = btrim(p_ra);
   if not found then
@@ -924,7 +928,8 @@ begin
     'codigo', v_chamada.codigo,
     'pin', public.pin_dinamico(v_chamada.id, p_periodo, v_janela),
     'periodo', p_periodo,
-    'status_chamada', v_chamada.status
+    'status_chamada', v_chamada.status,
+    'pausada', v_chamada.pausada
   );
 end;
 $$;

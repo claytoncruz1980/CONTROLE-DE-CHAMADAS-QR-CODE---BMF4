@@ -226,6 +226,23 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
             <Lock className="w-3.5 h-3.5" />
             <span>{encerrando ? 'Encerrando...' : 'Encerrar'}</span>
           </button>
+          <button
+            onClick={async () => {
+              if (!activeChamada) return;
+              try {
+                await dbOps.pausarChamada(activeChamada.id, !activeChamada.pausada);
+              } catch (err: any) {
+                alert(err.message || 'Erro ao pausar/retomar chamada.');
+              }
+            }}
+            className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors ${
+              activeChamada.pausada
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/25'
+                : 'bg-blue-500/10 border-blue-500/30 text-blue-400 hover:bg-blue-500/25'
+            }`}
+          >
+            {activeChamada.pausada ? '▶ Retomar' : '⏸ Pausar'}
+          </button>
         </div>
       </div>
 

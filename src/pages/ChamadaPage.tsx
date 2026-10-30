@@ -396,6 +396,23 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                           ✕ Zerar
                         </button>
                         <button
+                          onClick={async () => {
+                            if (!activeChamada) return;
+                            try {
+                              await dbOps.pausarChamada(activeChamada.id, !activeChamada.pausada);
+                            } catch (err: any) {
+                              setActionError(err.message || 'Erro ao pausar/retomar chamada.');
+                            }
+                          }}
+                          className={`py-2 px-3 rounded-lg border text-xs font-medium transition-colors ${
+                            activeChamada.pausada
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/25'
+                              : 'bg-blue-500/10 border-blue-500/30 text-blue-400 hover:bg-blue-500/25'
+                          }`}
+                        >
+                          {activeChamada.pausada ? '▶ Retomar' : '⏸ Pausar'}
+                        </button>
+                        <button
                           onClick={handleEncerrarChamada}
                           className="py-2 px-3.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors shadow"
                         >

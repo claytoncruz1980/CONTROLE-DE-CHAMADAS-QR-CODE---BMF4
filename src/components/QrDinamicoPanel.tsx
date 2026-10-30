@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Lock } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { Chamada } from '../types/db';
@@ -66,7 +67,16 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 2
 
   return (
     <div className="text-center space-y-4">
-      <div className="bg-white p-4 rounded-2xl inline-block shadow-lg">
+      <div className="bg-white p-4 rounded-2xl inline-block shadow-lg relative">
+        {chamada.pausada && (
+          <div className="absolute inset-0 z-20 bg-[#0F1B33]/90 flex items-center justify-center p-6 rounded-2xl">
+            <div className="text-center space-y-3">
+              <Lock className="w-12 h-12 text-amber-500 mx-auto" />
+              <div className="text-lg font-bold text-white">CHAMADA PAUSADA</div>
+              <div className="text-xs text-[#8CA0BD]">Novos registros bloqueados.</div>
+            </div>
+          </div>
+        )}
         {qrDataUrl ? (
           <img src={qrDataUrl} alt="QR Code Dinâmico" style={{ width: tamanho, height: tamanho }} className="mx-auto object-contain" />
         ) : (

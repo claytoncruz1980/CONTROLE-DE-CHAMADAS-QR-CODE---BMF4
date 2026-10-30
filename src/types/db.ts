@@ -93,6 +93,7 @@ export interface Chamada {
   telao_key: string;
   codigo?: string | null;
   encerrada_em?: string;
+  pausada?: boolean;
   created_at: string;
   updated_at: string;
 }

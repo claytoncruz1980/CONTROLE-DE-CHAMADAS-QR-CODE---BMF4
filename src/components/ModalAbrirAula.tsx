@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula } from '../types/db';
+import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula, Chamada } from '../types/db';
 import { dbOps } from '../data/repository';
 import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock } from 'lucide-react';
 
@@ -26,6 +26,9 @@ interface ModalAbrirAulaProps {
   temasAula: TemaAula[];
   currentProfessor: Professor | null;
   selectedTurmaId: string;
+  chamadas: Chamada[];
+  onContinuarChamada: (id: string) => void;
+  onRecarregar: () => void;
   onAbrirAula: (payload: {
     turma_id: string;
     disciplina_id: string;
@@ -54,6 +57,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   temasAula,
   currentProfessor,
   selectedTurmaId,
+  chamadas,
+  onContinuarChamada,
+  onRecarregar,
   onAbrirAula,
 }) => {
   const [turmaId, setTurmaId] = useState(selectedTurmaId || (turmas[0]?.id ?? ''));
