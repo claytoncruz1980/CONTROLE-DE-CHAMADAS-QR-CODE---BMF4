@@ -249,7 +249,34 @@ interface PainelProps {
 function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const [activeTab, setActiveTab] = useState<TabType>('visao_geral');
   const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    const saved = localStorage.getItem('bmf4_sound_enabled');
+    return saved !== null ? JSON.parse(saved) : true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('bmf4_sound_enabled', JSON.stringify(soundEnabled));
+  }, [soundEnabled]);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    if (next) {
+      try {
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+      } catch (e) {}
+    }
+  };
   const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
   const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
   const [modalPerfilOpen, setModalPerfilOpen] = useState(false);
@@ -356,7 +383,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         selectedTurmaId={selectedTurmaId}
         onSelectTurma={setSelectedTurmaId}
         soundEnabled={soundEnabled}
-        onToggleSound={() => setSoundEnabled(!soundEnabled)}
+        onToggleSound={handleToggleSound}
         onOpenSettings={() => setActiveTab('ajustes')}
         onOpenHelp={() => setModalAjudaOpen(true)}
         onLogout={onLogout}
@@ -460,7 +487,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
               chamadas={chamadas}
               onExit={() => setActiveTab('chamada')}
               soundEnabled={soundEnabled}
-              onToggleSound={() => setSoundEnabled(!soundEnabled)}
+              onToggleSound={handleToggleSound}
               onSelectChamadaId={(cId) => setTelaoChamadaId(cId)}
             />
           )}

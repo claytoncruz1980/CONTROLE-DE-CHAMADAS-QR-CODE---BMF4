@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula, Chamada } from '../types/db';
 import { dbOps } from '../data/repository';
 import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock } from 'lucide-react';
+import { CampoListaFlutuante } from './CampoListaFlutuante';
 
 function dataHoje(): string {
   const d = new Date();
@@ -79,12 +80,43 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [criandoAtividades, setCriandoAtividades] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showMenuTema, setShowMenuTema] = useState(false);
+  const [abertoDisciplina, setAbertoDisciplina] = useState(false);
+  const [abertoTema, setAbertoTema] = useState(false);
+
+  const cadastrarDisciplina = async () => {
+    const nome = novaDiscNome.trim();
+    if (!nome) return setError('Digite o nome da disciplina.');
+    try {
+      setError(null);
+      const nova = await dbOps.criarDisciplina({ nome });
+      if (nova?.id) {
+        setDisciplinaId(nova.id);
+        setNovaDiscNome('');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Erro ao cadastrar disciplina.');
+    }
+  };
+
+  const excluirDisciplinaId = async (id: string) => {
+    try {
+      setError(null);
+      await dbOps.excluirDisciplina(id);
+      if (id === disciplinaId) setDisciplinaId('');
+    } catch (err: any) {
+      setError(err.message || 'Erro ao excluir disciplina.');
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       setTurmaId(selectedTurmaId || (turmas[0]?.id ?? ''));
       setProfessorId(currentProfessor?.id ?? (professores[0]?.id ?? ''));
       setDisciplinaId(disciplinas[0]?.id ?? '');
+      setAbertoDisciplina(false);
+      setAbertoTema(false);
+      setShowMenuTema(false);
       setTituloTeorica('');
       setTema('');
       setAtividadeId('');
@@ -108,10 +140,14 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
   // Disciplinas da turma (pelos vínculos); sem vínculo, mostra todas
   const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));
-  const disciplinaOpcoes = idsVinculados.size > 0 ? disciplinas.filter(d => idsVinculados.has(d.id)) : disciplinas;
-  const discEfetiva = disciplinaOpcoes.some(d => d.id === disciplinaId) ? disciplinaId : disciplinaOpcoes[0]?.id ?? '';
+  // A disciplina escolhida (ex.: recém-cadastrada) sempre aparece na lista, mesmo sem vínculo com a turma.
+  const disciplinaOpcoes = (idsVinculados.size > 0
+    ? disciplinas.filter(d => idsVinculados.has(d.id) || d.id === disciplinaId)
+    : disciplinas
+  ).slice().sort((a, b) => a.nome.localeCompare(b.nome));
 
-  const temasOrdenados = [...temasAula].sort((a, b) => a.titulo.localeCompare(b.titulo));
+  const disciplinaOpcoesFormatadas = disciplinaOpcoes.map(d => ({ id: d.id, texto: d.nome }));
+  const temasFormatados = temasAula.map(t => ({ id: t.id, texto: t.titulo }));
   const temaAtual = (categoria === 'teorica' ? tituloTeorica : tema).trim();
   const temaJaSalvo = temasAula.some(t => t.titulo.trim().toLowerCase() === temaAtual.toLowerCase());
 
@@ -122,6 +158,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
     try {
       setError(null);
       await dbOps.criarTema(temaAtual, currentProfessor?.id);
+      setTemaAtual('');
     } catch (err: any) {
       setError(err.code === '23505' ? 'Esse título já está cadastrado.' : err.message || 'Erro ao cadastrar o título.');
     }
@@ -199,6 +236,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setLoading(false);
     }
   };
+
+
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -292,18 +331,18 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
             {categoria === 'teorica' ? (
               <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
-                <div>
-                  <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5">Disciplina</label>
-                  <select
-                    value={discEfetiva}
-                    onChange={(e) => setDisciplinaId(e.target.value)}
-                    className="w-full bg-[#152545] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
-                  >
-                    {disciplinaOpcoes.map(d => (
-                      <option key={d.id} value={d.id}>{d.nome}</option>
-                    ))}
-                  </select>
-                </div>
+                <CampoListaFlutuante
+                  label="Disciplina"
+                  valor={disciplinaOpcoes.find(d => d.id === disciplinaId)?.nome || ''}
+                  onChange={(v) => setDisciplinaId(disciplinaOpcoes.find(d => d.nome === v)?.id || '')}
+                  opcoes={disciplinaOpcoesFormatadas}
+                  onCadastrar={async (t) => { const n = await dbOps.criarDisciplina({ nome: t }); if (n?.id) setDisciplinaId(n.id); }}
+                  onExcluir={excluirDisciplinaId}
+                  obrigatorio
+                  placeholder="Selecione ou digite para cadastrar..."
+                  aberto={abertoDisciplina}
+                  onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
+                />
               </div>
             ) : (
               <div className="space-y-4">
@@ -369,17 +408,19 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#8CA0BD] mb-1.5">Disciplina da Prática</label>
-                  <select
-                    value={discEfetiva}
-                    onChange={(e) => setDisciplinaId(e.target.value)}
-                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
-                  >
-                    {disciplinaOpcoes.map(d => (
-                      <option key={d.id} value={d.id}>{d.nome}</option>
-                    ))}
-                  </select>
+                <div className="bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
+                  <CampoListaFlutuante
+                    label="Disciplina da Prática"
+                    valor={disciplinaOpcoes.find(d => d.id === disciplinaId)?.nome || ''}
+                    onChange={(v) => setDisciplinaId(disciplinaOpcoes.find(d => d.nome === v)?.id || '')}
+                    opcoes={disciplinaOpcoesFormatadas}
+                    onCadastrar={async (t) => { const n = await dbOps.criarDisciplina({ nome: t }); if (n?.id) setDisciplinaId(n.id); }}
+                    onExcluir={excluirDisciplinaId}
+                    obrigatorio
+                    placeholder="Selecione ou digite para cadastrar..."
+                    aberto={abertoDisciplina}
+                    onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
+                  />
                 </div>
               </div>
             )}
@@ -453,35 +494,18 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
           {/* Tema / Roteiro */}
           <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              Tema / Roteiro da Aula {categoria === 'teorica' ? '*' : '(opcional)'}
-            </label>
-            <div className="flex items-center gap-4 mb-2 text-xs">
-              <button type="button" onClick={salvarTema} disabled={!temaAtual || temaJaSalvo}
-                className="flex items-center gap-1 text-[var(--color-primary)] font-semibold disabled:opacity-40">
-                <Plus className="w-3.5 h-3.5" /> Cadastrar Título
-              </button>
-              <button type="button" onClick={limparTemas} disabled={temasAula.length === 0}
-                className="flex items-center gap-1 text-red-400 font-semibold disabled:opacity-40">
-                <Trash2 className="w-3.5 h-3.5" /> Excluir / Limpar ({temasAula.length})
-              </button>
-            </div>
-            {temasOrdenados.length > 0 && (
-              <select
-                value=""
-                onChange={(e) => e.target.value && setTemaAtual(e.target.value)}
-                className="w-full mb-2 bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
-              >
-                <option value="">Escolher um título cadastrado...</option>
-                {temasOrdenados.map(t => <option key={t.id} value={t.titulo}>{t.titulo}</option>)}
-              </select>
-            )}
-            <input
-              type="text"
-              value={categoria === 'teorica' ? tituloTeorica : tema}
-              onChange={(e) => setTemaAtual(e.target.value)}
+            <CampoListaFlutuante
+              label={`Tema / Roteiro da Aula ${categoria === 'teorica' ? '*' : '(opcional)'}`}
+              valor={temaAtual}
+              onChange={setTemaAtual}
+              opcoes={temasFormatados}
+              onCadastrar={async (t) => await dbOps.criarTema(t, currentProfessor?.id)}
+              onExcluir={dbOps.excluirTema}
+              onLimparTodos={limparTemas}
+              permitirTextoLivre
               placeholder="Ex: Anatomia Topográfica & Dissecação"
-              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
+              aberto={abertoTema}
+              onAbrirChange={(a) => { setAbertoTema(a); if (a) setAbertoDisciplina(false); }}
             />
           </div>
 
