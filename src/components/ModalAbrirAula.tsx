@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula, Chamada } from '../types/db';
 import { dbOps } from '../data/repository';
 import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock } from 'lucide-react';
@@ -83,53 +83,33 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [showMenuTema, setShowMenuTema] = useState(false);
   const [abertoDisciplina, setAbertoDisciplina] = useState(false);
   const [abertoTema, setAbertoTema] = useState(false);
+  const [localDisciplinas, setLocalDisciplinas] = useState<Disciplina[]>(disciplinas);
+  const [localTemas, setLocalTemas] = useState<TemaAula[]>(temasAula);
 
-  const cadastrarDisciplina = async () => {
-    const nome = novaDiscNome.trim();
-    if (!nome) return setError('Digite o nome da disciplina.');
-    try {
-      setError(null);
-      const nova = await dbOps.criarDisciplina({ nome });
-      if (nova?.id) {
-        setDisciplinaId(nova.id);
-        setNovaDiscNome('');
-      }
-    } catch (err: any) {
-      setError(err.message || 'Erro ao cadastrar disciplina.');
-    }
-  };
+  // Initialize and keep in sync
+  useEffect(() => { setLocalDisciplinas(disciplinas); }, [disciplinas]);
+  useEffect(() => { setLocalTemas(temasAula); }, [temasAula]);
 
-  const excluirDisciplinaId = async (id: string) => {
-    try {
-      setError(null);
-      await dbOps.excluirDisciplina(id);
-      if (id === disciplinaId) setDisciplinaId('');
-    } catch (err: any) {
-      setError(err.message || 'Erro ao excluir disciplina.');
-    }
-  };
-
+  // Reset ONLY on open
   useEffect(() => {
     if (isOpen) {
-      setTurmaId(selectedTurmaId || (turmas[0]?.id ?? ''));
-      setProfessorId(currentProfessor?.id ?? (professores[0]?.id ?? ''));
-      setDisciplinaId(disciplinas[0]?.id ?? '');
-      setAbertoDisciplina(false);
-      setAbertoTema(false);
-      setShowMenuTema(false);
+      setTurmaId(selectedTurmaId);
+      setProfessorId(currentProfessor?.id ?? '');
+      setDisciplinaId('');
+      setCategoria('teorica');
       setTituloTeorica('');
       setTema('');
-      setAtividadeId('');
-      setDataAula(dataHoje());
-      setHoraInicio(horaAgora());
-      setHoraFim('');
-      setObservacoes('');
       setError(null);
     }
-    // Só reinicia ao abrir. Se dependesse das listas, cada atualização em tempo real
-    // (outro professor, outro aparelho) apagaria o que o professor já escolheu.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  const disciplinaOpcoes = useMemo(() => {
+    const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));
+    return (idsVinculados.size > 0
+      ? localDisciplinas.filter(d => idsVinculados.has(d.id) || d.id === disciplinaId)
+      : localDisciplinas
+    ).slice().sort((a: Disciplina, b: Disciplina) => a.nome.localeCompare(b.nome));
+  }, [localDisciplinas, turmaId, vinculos, disciplinaId]);
 
   if (!isOpen) return null;
 
@@ -138,49 +118,89 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
     .filter(a => a.turma_id === turmaId)
     .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
 
-  // Disciplinas da turma (pelos vínculos); sem vínculo, mostra todas
-  const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));
-  // A disciplina escolhida (ex.: recém-cadastrada) sempre aparece na lista, mesmo sem vínculo com a turma.
-  const disciplinaOpcoes = (idsVinculados.size > 0
-    ? disciplinas.filter(d => idsVinculados.has(d.id) || d.id === disciplinaId)
-    : disciplinas
-  ).slice().sort((a, b) => a.nome.localeCompare(b.nome));
+  // Disciplinas já filtradas no useMemo acima
+  const disciplinaOpcoesFinal = disciplinaOpcoes;
 
   const disciplinaOpcoesFormatadas = disciplinaOpcoes.map(d => ({ id: d.id, texto: d.nome }));
-  const temasFormatados = temasAula.map(t => ({ id: t.id, texto: t.titulo }));
-  const temaAtual = (categoria === 'teorica' ? tituloTeorica : tema).trim();
-  const temaJaSalvo = temasAula.some(t => t.titulo.trim().toLowerCase() === temaAtual.toLowerCase());
+  const temasFormatados = localTemas.map(t => ({ id: t.id, texto: t.titulo }));
 
-  const setTemaAtual = (v: string) => (categoria === 'teorica' ? setTituloTeorica(v) : setTema(v));
-
-  const salvarTema = async () => {
-    if (!temaAtual) return setError('Digite o tema antes de cadastrar o título.');
+  const cadastrarDisciplina = async (nome: string) => {
     try {
-      setError(null);
-      await dbOps.criarTema(temaAtual, currentProfessor?.id);
-      setTemaAtual('');
+      const nova = await dbOps.criarDisciplina({ nome });
+      if (nova?.id) {
+        setLocalDisciplinas(prev => [...prev, nova]);
+        setDisciplinaId(nova.id);
+        onRecarregar();
+      }
     } catch (err: any) {
-      setError(err.code === '23505' ? 'Esse título já está cadastrado.' : err.message || 'Erro ao cadastrar o título.');
+      setError(err.message || 'Erro ao cadastrar.');
+      throw err;
+    }
+  };
+
+  const excluirDisciplina = async (id: string) => {
+    try {
+      await dbOps.excluirDisciplina(id);
+      setLocalDisciplinas(prev => prev.filter(d => d.id !== id));
+      if (id === disciplinaId) setDisciplinaId('');
+      onRecarregar();
+    } catch (err: any) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
+  const salvarTema = async (titulo: string) => {
+    try {
+      const novo = await dbOps.criarTema(titulo, currentProfessor?.id);
+      if (novo?.id) {
+        setLocalTemas(prev => [...prev, novo]);
+        onRecarregar();
+      }
+    } catch (err: any) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
+  const excluirTema = async (id: string) => {
+    try {
+      await dbOps.excluirTema(id);
+      setLocalTemas(prev => prev.filter(t => t.id !== id));
+      onRecarregar();
+    } catch (err: any) {
+      setError(err.message);
+      throw err;
     }
   };
 
   const limparTemas = async () => {
-    if (temasAula.length === 0) return;
-    if (!window.confirm(`Excluir os ${temasAula.length} títulos de aula cadastrados? Isso vale para todos os professores.`)) return;
     try {
-      setError(null);
       await dbOps.limparTemas();
+      setLocalTemas([]);
+      onRecarregar();
     } catch (err: any) {
-      setError(err.message || 'Erro ao limpar os títulos.');
+      setError(err.message);
+      throw err;
     }
+  };
+  const temaAtual = (categoria === 'teorica' ? tituloTeorica : tema).trim();
+  const handleDisciplinaChange = (nome: string) => {
+    const disc = localDisciplinas.find(d => d.nome === nome);
+    if (disc) setDisciplinaId(disc.id);
+  };
+  
+  const handleTemaChange = (texto: string) => {
+    if (categoria === 'teorica') setTituloTeorica(texto);
+    else setTema(texto);
   };
 
   const criarAtividadesPadrao = async () => {
-    if (!turmaId || !discEfetiva) return setError('Escolha a turma e a disciplina antes.');
+    if (!turmaId || !disciplinaId) return setError('Escolha a turma e a disciplina antes.');
     try {
       setCriandoAtividades(true);
       setError(null);
-      await dbOps.criarAtividadesPadrao(turmaId, discEfetiva, turmaAtividades.map(a => a.nome));
+      await dbOps.criarAtividadesPadrao(turmaId, disciplinaId, turmaAtividades.map(a => a.nome));
     } catch (err: any) {
       setError(err.message || 'Erro ao criar as atividades.');
     } finally {
@@ -190,7 +210,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!turmaId || !professorId || !discEfetiva) {
+    if (!turmaId || !professorId || !disciplinaId) {
       setError(disciplinaOpcoes.length === 0 ? 'Cadastre uma disciplina em Docentes > Turmas antes de abrir a chamada.' : 'Preencha todos os campos obrigatórios (*).');
       return;
     }
@@ -212,7 +232,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError(null);
       await onAbrirAula({
         turma_id: turmaId,
-        disciplina_id: discEfetiva,
+        disciplina_id: disciplinaId,
         professor_id: professorId,
         categoria,
         subtipo: categoria === 'pratica' ? subtipo : undefined,
@@ -337,7 +357,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   onChange={(v) => setDisciplinaId(disciplinaOpcoes.find(d => d.nome === v)?.id || '')}
                   opcoes={disciplinaOpcoesFormatadas}
                   onCadastrar={async (t) => { const n = await dbOps.criarDisciplina({ nome: t }); if (n?.id) setDisciplinaId(n.id); }}
-                  onExcluir={excluirDisciplinaId}
+                  onExcluir={excluirDisciplina}
                   obrigatorio
                   placeholder="Selecione ou digite para cadastrar..."
                   aberto={abertoDisciplina}
@@ -415,7 +435,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                     onChange={(v) => setDisciplinaId(disciplinaOpcoes.find(d => d.nome === v)?.id || '')}
                     opcoes={disciplinaOpcoesFormatadas}
                     onCadastrar={async (t) => { const n = await dbOps.criarDisciplina({ nome: t }); if (n?.id) setDisciplinaId(n.id); }}
-                    onExcluir={excluirDisciplinaId}
+                    onExcluir={excluirDisciplina}
                     obrigatorio
                     placeholder="Selecione ou digite para cadastrar..."
                     aberto={abertoDisciplina}
@@ -497,7 +517,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
             <CampoListaFlutuante
               label={`Tema / Roteiro da Aula ${categoria === 'teorica' ? '*' : '(opcional)'}`}
               valor={temaAtual}
-              onChange={setTemaAtual}
+              onChange={handleTemaChange}
               opcoes={temasFormatados}
               onCadastrar={async (t) => await dbOps.criarTema(t, currentProfessor?.id)}
               onExcluir={dbOps.excluirTema}

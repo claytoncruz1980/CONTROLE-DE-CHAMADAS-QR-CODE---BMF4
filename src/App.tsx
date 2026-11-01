@@ -287,7 +287,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
 
   const { data: professores, loading: professoresLoading } = useProfessores();
   const { data: turmas } = useTurmas();
-  const { data: disciplinas } = useDisciplinas();
+  const { data: disciplinas, refetch: refetchDisciplinas } = useDisciplinas();
   const { data: alunos } = useAlunos();
   const { data: turmaAlunos } = useTurmaAlunos();
   const { data: vinculos } = useVinculos();
@@ -296,7 +296,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const { data: presencas } = usePresencas();
   const { data: notas } = useNotas();
   const { data: atestados } = useAtestados();
-  const { data: temasAula } = useTemasAula();
+  const { data: temasAula, refetch: refetchTemas } = useTemasAula();
 
   // Professor atual vem da lista em tempo real (reflete edições feitas por outro aparelho)
   const currentProfessor: Professor =
@@ -542,8 +542,8 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
           setModalAbrirAulaOpen(false);
         }}
         onRecarregar={() => {
-          // This should trigger a refetch if needed.
-          // Since all data hooks are used, they refetch automatically on subscription.
+          refetchDisciplinas();
+          refetchTemas();
         }}
         onAbrirAula={handleAbrirAula}
       />

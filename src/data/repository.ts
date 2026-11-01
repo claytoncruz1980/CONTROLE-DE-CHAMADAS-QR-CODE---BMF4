@@ -204,8 +204,9 @@ export const dbOps = {
     return data;
   },
   async excluirDisciplina(id: string) {
-    const { error } = await supabase.from('disciplinas').delete().eq('id', id);
+    const { data, error } = await supabase.from('disciplinas').delete().eq('id', id).select('id');
     if (error) throw error;
+    if (!data || data.length === 0) throw new Error('Sem permissão ou item não encontrado.');
   },
 
   async criarVinculo(vinculo: Partial<Vinculo>) {
@@ -377,12 +378,14 @@ export const dbOps = {
     return data;
   },
   async excluirTema(id: string) {
-    const { error } = await supabase.from('temas_aula').delete().eq('id', id);
+    const { data, error } = await supabase.from('temas_aula').delete().eq('id', id).select('id');
     if (error) throw error;
+    if (!data || data.length === 0) throw new Error('Sem permissão ou item não encontrado.');
   },
   async limparTemas() {
-    const { error } = await supabase.from('temas_aula').delete().not('id', 'is', null);
+    const { data, error } = await supabase.from('temas_aula').delete().not('id', 'is', null).select('id');
     if (error) throw error;
+    if (!data || data.length === 0) throw new Error('Sem permissão ou nada para limpar.');
   },
 
   // ---------- Atividades padrão Anato/Histo 1 a 5 ----------
