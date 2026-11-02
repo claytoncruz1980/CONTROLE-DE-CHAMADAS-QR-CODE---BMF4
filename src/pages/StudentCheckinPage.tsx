@@ -56,7 +56,14 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
 
       if (error) throw error;
       if (!data?.ok) {
-        throw new Error(data?.mensagem || 'Erro ao registrar presença.');
+        let msg = data?.mensagem || 'Erro ao registrar presença.';
+        if (data.codigo === 'ja_presente') msg = data.mensagem;
+        else if (data.codigo === 'fora_da_turma') msg = 'Seu RA não pertence a esta turma. Procure o professor.';
+        else if (data.codigo === 'ra_inexistente') msg = 'RA não encontrado. Confira os números.';
+        else if (data.codigo === 'pausada') msg = 'Chamada pausada. Aguarde o professor liberar.';
+        else if (data.codigo === 'encerrada') msg = 'Chamada encerrada.';
+        else if (data.codigo === 'dispositivo_repetido') msg = 'Dispositivo já registrado para outro aluno.';
+        throw new Error(msg);
       }
 
       setSuccessMsg(`Presença registrada, ${data.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);

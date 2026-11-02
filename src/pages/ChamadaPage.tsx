@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Turma, Disciplina, Professor, Chamada, Aluno, Presenca, Atividade, Atestado } from '../types/db';
 import { dbOps } from '../data/repository';
 import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search } from 'lucide-react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
+import { LerRaPanel } from '../components/LerRaPanel';
+import { AlertasPresenca } from '../components/AlertasPresenca';
+import { ControleChamada } from '../components/ControleChamada';
 
 interface ChamadaPageProps {
   turmas: Turma[];
@@ -38,7 +40,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 }) => {
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [searchQuery, setSearchQuery] = useState('');
-  const [scanning, setScanning] = useState(false);
+  const [showRaScanner, setShowRaScanner] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -228,6 +230,17 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
   return (
     <div className="space-y-6 pb-24">
+      {showRaScanner && activeChamada && (
+        <LerRaPanel
+            chamada={activeChamada}
+            periodo={periodo}
+            professorLogado={currentProfessor!}
+            soundEnabled={soundEnabled}
+            onClose={() => setShowRaScanner(false)}
+            onRefresh={() => {}}
+        />
+      )}
+      {activeChamada && <AlertasPresenca chamadaId={activeChamada.id} />}
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 shrink-0" />
@@ -308,11 +321,11 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <span>Nova Aula</span>
                     </button>
                     <button
-                      onClick={() => setScanning(!scanning)}
+                      onClick={() => setShowRaScanner(!showRaScanner)}
                       className="py-2 px-3.5 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5"
                     >
                       <Camera className="w-3.5 h-3.5 text-[#00BFA6]" />
-                      <span>{scanning ? 'Fechar Câmera' : 'Ler RA'}</span>
+                      <span>{showRaScanner ? 'Fechar Câmera' : 'Ler RA'}</span>
                     </button>
                     {isAberta && (
                       <button
@@ -334,13 +347,6 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                     </button>
                   </div>
 
-                  {/* Scanner reader container */}
-                  {scanning && (
-                    <div className="bg-[#0B1730] p-3 rounded-xl border border-white/10 space-y-2">
-                      <div id="reader" className="w-full overflow-hidden rounded-lg"></div>
-                      {scannerError && <div className="text-xs text-red-400 text-center">{scannerError}</div>}
-                    </div>
-                  )}
 
                   {/* QR dinâmico embutido */}
                   {showQr && activeChamada && isAberta && (
@@ -381,45 +387,15 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       </button>
                     </div>
 
-                    {isAberta && (
-                      <div className="flex items-center gap-2 flex-wrap justify-between">
-                        <button
-                          onClick={handleMarcarTodos}
-                          className="py-2 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium hover:bg-emerald-500/25 transition-colors"
-                        >
-                          ✓ Marcar Todos
-                        </button>
-                        <button
-                          onClick={handleZerar}
-                          className="py-2 px-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/25 transition-colors"
-                        >
-                          ✕ Zerar
-                        </button>
-                        <button
-                          onClick={async () => {
-                            if (!activeChamada) return;
-                            try {
-                              await dbOps.pausarChamada(activeChamada.id, !activeChamada.pausada);
-                            } catch (err: any) {
-                              setActionError(err.message || 'Erro ao pausar/retomar chamada.');
-                            }
-                          }}
-                          className={`py-2 px-3 rounded-lg border text-xs font-medium transition-colors ${
-                            activeChamada.pausada
-                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/25'
-                              : 'bg-blue-500/10 border-blue-500/30 text-blue-400 hover:bg-blue-500/25'
-                          }`}
-                        >
-                          {activeChamada.pausada ? '▶ Retomar' : '⏸ Pausar'}
-                        </button>
-                        <button
-                          onClick={handleEncerrarChamada}
-                          className="py-2 px-3.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors shadow"
-                        >
-                          Encerrar
-                        </button>
-                      </div>
-                    )}
+                    <ControleChamada
+                      chamada={activeChamada}
+                      professor={currentProfessor!}
+                      presencas={presencas}
+                      alunos={turmaAlunosList}
+                      atestados={atestados}
+                      turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId)}
+                      onRefresh={() => {}}
+                    />
                   </div>
                 </div>
               )}

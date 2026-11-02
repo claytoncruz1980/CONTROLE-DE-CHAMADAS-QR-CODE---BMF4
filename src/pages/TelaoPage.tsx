@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase';
 import { dbOps } from '../data/repository';
 import { Tv, Copy, Mail, Lock, Maximize, Volume2, VolumeX, CheckCircle } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
+import { LerRaPanel } from '../components/LerRaPanel';
+import { AlertasPresenca } from '../components/AlertasPresenca';
+import { ControleChamada } from '../components/ControleChamada';
 
 interface TelaoPageProps {
   chamadaId?: string;
@@ -13,6 +16,8 @@ interface TelaoPageProps {
   turmaAlunos: { turma_id: string; aluno_id: string }[];
   presencas: Presenca[];
   chamadas: Chamada[];
+  atestados: Atestado[];
+  currentProfessor: Professor;
   onExit: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
@@ -27,12 +32,15 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   turmaAlunos,
   presencas,
   chamadas,
+  atestados,
+  currentProfessor,
   onExit,
   soundEnabled,
   onToggleSound,
   onSelectChamadaId,
 }) => {
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
+  const [showRaScanner, setShowRaScanner] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isConnected, setIsConnected] = useState(true);
 
@@ -189,6 +197,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 
   return (
     <div id="telao-container" className="space-y-6 pb-20 max-w-4xl mx-auto transition-all duration-300">
+      {activeChamada && <AlertasPresenca chamadaId={activeChamada.id} />}
       {/* Top action bar - oculta automaticamente no CSS com a classe .fullscreen-mode .top-action-bar { display: none; } */}
       <div className="top-action-bar bg-[var(--color-surface)] border border-white/10 rounded-3xl p-4 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -239,34 +248,15 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           >
             <Maximize className="w-4 h-4" />
           </button>
-          <button
-            onClick={handleEncerrar}
-            disabled={encerrando}
-            className="py-2 px-4 rounded-xl bg-[var(--color-danger)] text-white text-xs font-bold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>{encerrando ? 'Encerrando...' : 'Encerrar'}</span>
-          </button>
-          <button
-            onClick={async () => {
-              console.log('Botão Pausar clicado. Chamada:', activeChamada);
-              if (!activeChamada) return;
-              try {
-                await dbOps.pausarChamada(activeChamada.id, !activeChamada.pausada);
-                console.log('Chamada pausada/retomada com sucesso.');
-              } catch (err: any) {
-                console.error('Erro ao pausar chamada:', err);
-                alert(err.message || 'Erro ao pausar/retomar chamada.');
-              }
-            }}
-            className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors ${
-              activeChamada.pausada
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/25'
-                : 'bg-blue-500/10 border-blue-500/30 text-blue-400 hover:bg-blue-500/25'
-            }`}
-          >
-            {activeChamada.pausada ? '▶ Retomar' : '⏸ Pausar'}
-          </button>
+          <ControleChamada
+             chamada={activeChamada}
+             professor={currentProfessor}
+             presencas={presencas}
+             alunos={alunos}
+             atestados={atestados}
+             turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === activeChamada.turma_id)}
+             onRefresh={() => {}}
+          />
         </div>
       </div>
 
@@ -313,41 +303,24 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           Aponte a Câmera do Celular • {periodo.toUpperCase()} Aula
         </div>
       </div>
+      
+      <button
+        onClick={() => setShowRaScanner(!showRaScanner)}
+        className="w-full py-4 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-sm"
+      >
+        {showRaScanner ? 'Fechar Câmera' : 'Ler RA'}
+      </button>
 
-        {/* Manual RA Entry */}
-        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <div className="font-bold text-sm text-white">REGISTRO MANUAL DE RA</div>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const ra = (e.currentTarget.elements.namedItem('ra') as HTMLInputElement).value;
-              if (!ra || !activeChamada) return;
-              try {
-                const aluno = alunos.find(a => a.ra === ra);
-                if (!aluno) {
-                  alert('Aluno não encontrado com este RA.');
-                  return;
-                }
-                await dbOps.upsertPresenca({
-                  chamada_id: activeChamada.id,
-                  aluno_id: aluno.id,
-                  periodo: periodo === 'integral' ? '1a' : periodo,
-                  status: 'presente',
-                  origem: 'manual-telao'
-                });
-                alert(`Presença registrada manualmente para: ${aluno.nome}`);
-                (e.currentTarget.elements.namedItem('ra') as HTMLInputElement).value = '';
-              } catch (err: any) {
-                console.error('Erro ao registrar presença manual:', err);
-                alert(err.message || 'Erro ao registrar presença manual.');
-              }
-            }}
-            className="flex gap-2"
-          >
-            <input name="ra" placeholder="Digite o RA do aluno" className="flex-1 bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white" />
-            <button type="submit" className="py-2 px-4 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-sm">OK</button>
-          </form>
-        </div>
+      {showRaScanner && activeChamada && (
+        <LerRaPanel
+            chamada={activeChamada}
+            periodo={periodo}
+            professorLogado={{} as any}
+            soundEnabled={soundEnabled}
+            onClose={() => setShowRaScanner(false)}
+            onRefresh={() => {}}
+        />
+      )}
 
       {/* Confirmed Presences Panel */}
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">

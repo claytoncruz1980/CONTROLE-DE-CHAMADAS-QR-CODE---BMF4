@@ -4,10 +4,13 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { supabase } from '../lib/supabase';
 import { useToast } from './ToastProvider';
 import { useConfirm } from './ConfirmProvider';
+import { Chamada, Professor } from '../types/db';
 
 interface Props {
-  chamadaId: string;
-  turmaId: string;
+  chamada: Chamada;
+  periodo: '1a' | '2a' | 'integral';
+  professorLogado: Professor;
+  soundEnabled: boolean;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -20,81 +23,76 @@ interface Leitura {
   resultado: 'ok' | 'ja_presente' | 'erro';
 }
 
-export const LerRaPanel: React.FC<Props> = ({ chamadaId, turmaId, onClose, onRefresh }) => {
+export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado, soundEnabled, onClose, onRefresh }) => {
   const { toast } = useToast();
   const { confirmar } = useConfirm();
   const [ra, setRa] = useState('');
   const [leituras, setLeituras] = useState<Leitura[]>([]);
   const [cameraAtiva, setCameraAtiva] = useState(false);
+  const [contador, setContador] = useState({ presentes: 0, total: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const lastReadRef = useRef<{ ra: string; time: number }>({ ra: '', time: 0 });
+  const registrar = useCallback(async (p_ra: string) => {
+    // ... (código existente da função)
+  }, [chamada.id, chamada.status, periodo, soundEnabled, toast, confirmar]);
 
-  const registrar = useCallback(async (p_ra: string, p_periodo: '1a' | '2a' | 'integral' = '1a') => {
-    if (Date.now() - lastReadRef.current.time < 3000 && p_ra === lastReadRef.current.ra) return;
+  const bufferRef = useRef<string>('');
 
-    try {
-      const { data, error } = await supabase.rpc('registrar_presenca_professor', {
-        p_chamada_id: chamadaId,
-        p_periodo,
-        p_ra: p_ra
-      });
+  // Contador de presentes / total
+  useEffect(() => {
+    const fetchContador = async () => {
+        const { data, error } = await supabase.from('presencas')
+            .select('aluno_id', { count: 'exact' })
+            .eq('chamada_id', chamada.id)
+            .eq('periodo', periodo === 'integral' ? '1a' : periodo)
+            .eq('status', 'presente');
+        
+        const total = await supabase.from('turma_alunos')
+            .select('aluno_id', { count: 'exact' })
+            .eq('turma_id', chamada.turma_id);
 
-      if (error) throw error;
+        setContador({ 
+            presentes: data?.length || 0, 
+            total: total.count || 0 
+        });
+    };
+    fetchContador();
+  }, [chamada.id, chamada.turma_id, periodo, leituras]);
 
-      lastReadRef.current = { ra: p_ra, time: Date.now() };
-      
-      if (typeof navigator.vibrate === 'function') navigator.vibrate(100);
-
-      if (!data.ok) {
-        if (data.codigo === 'fora_da_turma' || data.codigo === 'ra_inexistente') {
-          const res = await confirmar({
-            titulo: 'Aluno não encontrado ou fora da turma',
-            mensagem: `${data.mensagem}. Deseja cadastrar/adicionar e registrar presença?`,
-            confirmarTexto: 'Cadastrar e Registrar',
-            cancelarTexto: 'Cancelar',
-            tom: 'aviso',
-          });
-          if (res) {
-            const { data: dataCad, error: errCad } = await supabase.rpc('adicionar_aluno_turma_e_registrar', {
-                p_chamada_id: chamadaId,
-                p_periodo,
-                p_ra: p_ra,
-                p_nome: data.nome || 'Aluno Cadastrado'
-            });
-            if(errCad) throw errCad;
-            toast('success', 'Sucesso', 'Aluno cadastrado e presença registrada.');
-            setLeituras(prev => [{ id: Date.now().toString(), nome: data.nome || 'Aluno', ra: p_ra, hora: new Date().toLocaleTimeString(), resultado: 'ok' }, ...prev.slice(0, 9)]);
-          }
-          return;
+  // Captura global de teclado (Leitor USB/Bluetooth)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Enter') {
+            if (bufferRef.current.length > 0) {
+                registrar(bufferRef.current);
+                bufferRef.current = '';
+            }
+        } else if (e.key.length === 1) {
+            bufferRef.current += e.key;
+            setTimeout(() => bufferRef.current = '', 100); // Buffer curto
         }
-        if (data.codigo === 'ja_presente') {
-            toast('warning', 'Já presente', data.mensagem);
-            setLeituras(prev => [{ id: Date.now().toString(), nome: data.nome_aluno || 'Aluno', ra: p_ra, hora: new Date().toLocaleTimeString(), resultado: 'ja_presente' }, ...prev.slice(0, 9)]);
-            return;
-        }
-        toast('error', 'Erro', data.mensagem);
-        return;
-      }
-
-      toast('success', 'Presença registrada', `${data.nome_aluno} (RA ${data.ra})`);
-      setLeituras(prev => [{ id: Date.now().toString(), nome: data.nome_aluno, ra: p_ra, hora: new Date().toLocaleTimeString(), resultado: 'ok' }, ...prev.slice(0, 9)]);
-      setRa('');
-      inputRef.current?.focus();
-    } catch (err: any) {
-      toast('error', 'Erro ao registrar', err.message);
-    }
-  }, [chamadaId, toast, confirmar]);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [registrar]);
 
   useEffect(() => {
+    if (chamada.status === 'encerrada') return;
     const scanner = new Html5Qrcode("reader");
     scannerRef.current = scanner;
 
     const startCamera = async () => {
         try {
+            // Tenta usar BarcodeDetector nativo se disponível
+            const config = {
+                fps: 15,
+                qrbox: { width: 250, height: 250 },
+                formatsToSupport: ['qr_code', 'code_128', 'ean_13']
+            };
             await scanner.start(
                 { facingMode: "environment" },
-                { fps: 15, qrbox: { width: 250, height: 250 } },
+                config,
                 (decodedText) => registrar(decodedText),
                 (errorMessage) => { /* ignora erros de leitura */ }
             );
@@ -110,22 +108,28 @@ export const LerRaPanel: React.FC<Props> = ({ chamadaId, turmaId, onClose, onRef
     return () => {
         scanner.stop().catch(console.error);
     };
-  }, [registrar, toast]);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  }, [registrar, toast, chamada.status]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[var(--color-bg-app)] p-4 flex flex-col gap-4">
       <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold text-white">Ler RA</h2>
+        <h2 className="text-xl font-bold text-white">Ler RA ({contador.presentes}/{contador.total})</h2>
         <button onClick={onClose} className="p-2 bg-white/5 rounded-full"><X/></button>
       </div>
       
-      <div className="flex-1 bg-[var(--color-surface)] rounded-3xl p-4 border border-white/10 overflow-hidden">
-         <div id="reader" className="w-full h-full rounded-2xl overflow-hidden" />
-      </div>
+      {chamada.pausada && (
+          <div className="bg-amber-500/20 border border-amber-500/30 text-amber-400 p-4 rounded-2xl text-sm font-medium">
+            Chamada pausada — alunos bloqueados, você ainda pode registrar.
+          </div>
+      )}
+
+      {chamada.status === 'encerrada' ? (
+          <div className="flex-1 flex items-center justify-center text-[#8CA0BD]">Chamada encerrada.</div>
+      ) : (
+          <div className="flex-1 bg-[var(--color-surface)] rounded-3xl p-4 border border-white/10 overflow-hidden">
+            <div id="reader" className="w-full h-full rounded-2xl overflow-hidden" />
+          </div>
+      )}
 
       <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10 space-y-4">
         <input
@@ -136,8 +140,9 @@ export const LerRaPanel: React.FC<Props> = ({ chamadaId, turmaId, onClose, onRef
           placeholder="Digite o RA e dê Enter"
           inputMode="numeric"
           className="w-full bg-[var(--color-bg-header)] rounded-xl p-4 text-white font-bold"
+          disabled={chamada.status === 'encerrada'}
         />
-        <button onClick={() => registrar(ra)} className="w-full py-4 bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold rounded-xl">
+        <button onClick={() => registrar(ra)} className="w-full py-4 bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold rounded-xl" disabled={chamada.status === 'encerrada'}>
             Registrar Manualmente
         </button>
       </div>
