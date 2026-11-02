@@ -81,8 +81,7 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
       const { data, error } = await supabase.rpc('registrar_presenca_professor', {
         p_chamada_id: chamada.id,
         p_periodo: periodo,
-        p_ra: limpo,
-        p_device_id: null
+        p_ra: limpo
       });
 
       if (error) throw error;
