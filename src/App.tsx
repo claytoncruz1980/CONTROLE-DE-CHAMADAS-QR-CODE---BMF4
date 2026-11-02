@@ -509,6 +509,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
               alunos={alunos}
               turmaAlunos={turmaAlunos}
               presencas={presencas}
+              atestados={atestados}
               chamadas={chamadas}
               currentProfessor={currentProfessor}
               onExit={() => setActiveTab('chamada')}

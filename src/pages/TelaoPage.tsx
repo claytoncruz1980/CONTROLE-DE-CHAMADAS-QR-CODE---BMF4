@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Chamada, Turma, Disciplina, Presenca, Aluno, TurmaAluno } from '../types/db';
+import { Chamada, Turma, Disciplina, Presenca, Aluno, TurmaAluno, Atestado, Professor } from '../types/db';
 import { supabase } from '../lib/supabase';
 import { dbOps } from '../data/repository';
 import { Tv, Copy, Mail, Lock, Maximize, Volume2, VolumeX, CheckCircle } from 'lucide-react';
@@ -248,15 +248,17 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           >
             <Maximize className="w-4 h-4" />
           </button>
-          <ControleChamada
-             chamada={activeChamada}
-             professor={currentProfessor}
-             presencas={presencas}
-             alunos={alunos}
-             atestados={atestados}
-             turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === activeChamada.turma_id)}
-             onRefresh={() => {}}
-          />
+          {activeChamada && (
+            <ControleChamada
+              chamada={activeChamada}
+              professor={currentProfessor}
+              presencas={presencas}
+              alunos={alunos}
+              atestados={atestados}
+              turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === activeChamada.turma_id)}
+              onRefresh={() => {}}
+            />
+          )}
         </div>
       </div>
 

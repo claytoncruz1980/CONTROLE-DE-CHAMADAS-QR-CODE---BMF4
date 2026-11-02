@@ -98,13 +98,13 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
     if (isOpen) {
       setTurmaId(selectedTurmaId);
       setProfessorId(currentProfessor?.id ?? '');
-      setDisciplinaId('');
+      setDisciplinaId(disciplinas[0]?.id ?? '');
       setCategoria('teorica');
       setTituloTeorica('');
       setTema('');
       setError(null);
     }
-  }, [isOpen]);
+  }, [isOpen, selectedTurmaId, currentProfessor, disciplinas]);
 
   const disciplinaOpcoes = useMemo(() => {
     const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));

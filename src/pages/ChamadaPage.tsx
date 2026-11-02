@@ -234,7 +234,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         <LerRaPanel
             chamada={activeChamada}
             periodo={periodo}
-            professorLogado={currentProfessor!}
+            professorLogado={currentProfessor || ({} as Professor)}
             soundEnabled={soundEnabled}
             onClose={() => setShowRaScanner(false)}
             onRefresh={() => {}}
@@ -389,7 +389,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
                     <ControleChamada
                       chamada={activeChamada}
-                      professor={currentProfessor!}
+                      professor={currentProfessor || ({} as Professor)}
                       presencas={presencas}
                       alunos={turmaAlunosList}
                       atestados={atestados}

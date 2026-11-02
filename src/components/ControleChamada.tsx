@@ -20,9 +20,11 @@ export const ControleChamada: React.FC<Props> = ({ chamada, professor, presencas
   const { toast } = useToast();
   const { confirmar } = useConfirm();
 
+  if (!chamada || !professor) return null;
+
   const isDono = chamada.professor_id === professor.id;
   // Simplificação: apenas admin/dono controlam
-  const podeControlar = isDono || professor.is_admin;
+  const podeControlar = isDono || professor.papel === 'admin';
 
   const handlePausar = async () => {
     setLoading(true);
