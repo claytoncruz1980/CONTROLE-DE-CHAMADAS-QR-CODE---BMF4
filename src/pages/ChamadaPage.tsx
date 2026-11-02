@@ -190,43 +190,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const chamadaAbertaAgora = isAberta;
 
   useEffect(() => {
-    if (!scanning || !activeChamadaId || !chamadaAbertaAgora) return;
-
-    const scanner = new Html5QrcodeScanner('reader', { fps: 10, qrbox: { width: 250, height: 250 } }, false);
-    scanner.render(
-      async (decodedText) => {
-        const texto = decodedText.trim();
-        const agora = Date.now();
-        if (texto === ultimoScan.current.texto && agora - ultimoScan.current.em < 3000) return;
-        ultimoScan.current = { texto, em: agora };
-
-        const ctx = scanCtx.current;
-        try {
-          setScannerError(null);
-          const aluno = ctx.alunos.find(a => a.ra === texto);
-          if (!aluno) throw new Error(`RA ${texto} não encontrado nesta turma.`);
-          await dbOps.upsertPresencasBatch(
-            ctx.periodos.map(p => ({
-              chamada_id: ctx.activeChamadaId,
-              aluno_id: aluno.id,
-              periodo: p,
-              status: 'presente',
-              origem: 'leitura_professor',
-              registrado_por: ctx.professorId,
-            }))
-          );
-          ctx.playChime();
-        } catch (err: any) {
-          setScannerError(err.message || 'Erro ao ler QR Code.');
-        }
-      },
-      () => {}
-    );
-
-    return () => {
-      scanner.clear().catch(() => {});
-    };
-  }, [scanning, activeChamadaId, chamadaAbertaAgora]);
+    // Usamos LerRaPanel moderno para leitura de RA / Câmera
+    if (!showRaScanner || !activeChamadaId || !chamadaAbertaAgora) return;
+  }, [showRaScanner, activeChamadaId, chamadaAbertaAgora]);
 
   return (
     <div className="space-y-6 pb-24">
