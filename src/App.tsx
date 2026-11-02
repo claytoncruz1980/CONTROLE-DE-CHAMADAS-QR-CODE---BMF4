@@ -8,6 +8,8 @@ import { BottomNav, TabType } from './components/BottomNav';
 import { ModalAbrirAula } from './components/ModalAbrirAula';
 import { ModalAjuda } from './components/ModalAjuda';
 import { ModalMeuPerfil } from './components/ModalMeuPerfil';
+import { ToastProvider } from './components/ToastProvider';
+import { ConfirmProvider } from './components/ConfirmProvider';
 
 import { VisaoGeralPage } from './pages/VisaoGeralPage';
 import { ChamadaPage } from './pages/ChamadaPage';
@@ -42,6 +44,28 @@ export default function App() {
   const checkinToken = searchParams.get('t');
   const telaoKeyParam = searchParams.get('k');
 
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <MainContainerContent
+          path={path}
+          checkinToken={checkinToken}
+          telaoKeyParam={telaoKeyParam}
+        />
+      </ConfirmProvider>
+    </ToastProvider>
+  );
+}
+
+function MainContainerContent({
+  path,
+  checkinToken,
+  telaoKeyParam,
+}: {
+  path: string;
+  checkinToken: string | null;
+  telaoKeyParam: string | null;
+}) {
   if (path.startsWith('/telao/') && telaoKeyParam) {
     const parts = path.split('/');
     const cId = parts[2];
@@ -62,6 +86,7 @@ export default function App() {
 
   return <MainContainer />;
 }
+
 
 function MainContainer() {
   const [showSplash, setShowSplash] = useState(true);
