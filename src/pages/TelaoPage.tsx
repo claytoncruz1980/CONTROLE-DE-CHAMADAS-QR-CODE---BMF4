@@ -115,12 +115,33 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   };
 
   const handleFullscreen = () => {
+    const elem = document.documentElement;
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+      if (elem.requestFullscreen) {
+        elem.requestFullscreen().catch(err => console.error(`Erro ao tentar entrar em tela cheia: ${err.message}`));
+      }
     } else {
-      document.exitFullscreen().catch(() => {});
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(err => console.error(`Erro ao tentar sair de tela cheia: ${err.message}`));
+      }
     }
   };
+
+  // Efeito para estilizar o container quando em tela cheia
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const telaoContainer = document.getElementById('telao-container');
+      if (telaoContainer) {
+        if (document.fullscreenElement) {
+          telaoContainer.classList.add('fullscreen-mode');
+        } else {
+          telaoContainer.classList.remove('fullscreen-mode');
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   if (!activeChamada || activeChamada.status !== 'aberta') {
     return (
@@ -167,9 +188,9 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   );
 
   return (
-    <div className="space-y-6 pb-20 max-w-4xl mx-auto">
-      {/* Top action bar */}
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-4 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+    <div id="telao-container" className="space-y-6 pb-20 max-w-4xl mx-auto transition-all duration-300">
+      {/* Top action bar - oculta automaticamente no CSS com a classe .fullscreen-mode .top-action-bar { display: none; } */}
+      <div className="top-action-bar bg-[var(--color-surface)] border border-white/10 rounded-3xl p-4 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             onClick={onExit}
@@ -213,8 +234,8 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           </button>
           <button
             onClick={handleFullscreen}
-            className="p-2 rounded-xl bg-[var(--color-bg-header)] border border-white/5 text-white hover:bg-white/5"
-            title="Tela Cheia"
+            className="p-2 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] border border-[var(--color-primary)] hover:opacity-90"
+            title="Modo Tela Cheia"
           >
             <Maximize className="w-4 h-4" />
           </button>
@@ -228,10 +249,13 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           </button>
           <button
             onClick={async () => {
+              console.log('Botão Pausar clicado. Chamada:', activeChamada);
               if (!activeChamada) return;
               try {
                 await dbOps.pausarChamada(activeChamada.id, !activeChamada.pausada);
+                console.log('Chamada pausada/retomada com sucesso.');
               } catch (err: any) {
+                console.error('Erro ao pausar chamada:', err);
                 alert(err.message || 'Erro ao pausar/retomar chamada.');
               }
             }}
@@ -289,6 +313,41 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           Aponte a Câmera do Celular • {periodo.toUpperCase()} Aula
         </div>
       </div>
+
+        {/* Manual RA Entry */}
+        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="font-bold text-sm text-white">REGISTRO MANUAL DE RA</div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ra = (e.currentTarget.elements.namedItem('ra') as HTMLInputElement).value;
+              if (!ra || !activeChamada) return;
+              try {
+                const aluno = alunos.find(a => a.ra === ra);
+                if (!aluno) {
+                  alert('Aluno não encontrado com este RA.');
+                  return;
+                }
+                await dbOps.upsertPresenca({
+                  chamada_id: activeChamada.id,
+                  aluno_id: aluno.id,
+                  periodo: periodo === 'integral' ? '1a' : periodo,
+                  status: 'presente',
+                  origem: 'manual-telao'
+                });
+                alert(`Presença registrada manualmente para: ${aluno.nome}`);
+                (e.currentTarget.elements.namedItem('ra') as HTMLInputElement).value = '';
+              } catch (err: any) {
+                console.error('Erro ao registrar presença manual:', err);
+                alert(err.message || 'Erro ao registrar presença manual.');
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input name="ra" placeholder="Digite o RA do aluno" className="flex-1 bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white" />
+            <button type="submit" className="py-2 px-4 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-sm">OK</button>
+          </form>
+        </div>
 
       {/* Confirmed Presences Panel */}
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">

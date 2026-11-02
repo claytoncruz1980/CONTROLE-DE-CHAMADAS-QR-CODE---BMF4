@@ -914,7 +914,7 @@ begin
 
   return json_build_object(
     'status', v_chamada.status,
-    'titulo', coalesce(v_chamada.titulo, v_atividade.nome, v_disciplina.nome),
+    'titulo', coalesce(v_chamada.titulo, v_atividade.titulo, v_disciplina.nome),
     'categoria', v_chamada.categoria,
     'laboratorio', v_chamada.laboratorio,
     'atividade_nome', v_atividade.nome,

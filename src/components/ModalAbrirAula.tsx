@@ -83,6 +83,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [showMenuTema, setShowMenuTema] = useState(false);
   const [abertoDisciplina, setAbertoDisciplina] = useState(false);
   const [abertoTema, setAbertoTema] = useState(false);
+  const [abertoProfessor, setAbertoProfessor] = useState(false);
+  const [abertoTurma, setAbertoTurma] = useState(false);
+  const [abertoIntervalo, setAbertoIntervalo] = useState(false);
   const [localDisciplinas, setLocalDisciplinas] = useState<Disciplina[]>(disciplinas);
   const [localTemas, setLocalTemas] = useState<TemaAula[]>(temasAula);
 
@@ -126,26 +129,43 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
   const cadastrarDisciplina = async (nome: string) => {
     try {
-      const nova = await dbOps.criarDisciplina({ nome });
+      setError(null);
+      const nomeFormatado = nome.trim().replace(/\s+/g, ' ');
+      if (!nomeFormatado) return;
+
+      const existente = localDisciplinas.find(
+        d => d.nome.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') ===
+             nomeFormatado.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      );
+      if (existente) {
+        setDisciplinaId(existente.id);
+        return;
+      }
+
+      const nova = await dbOps.criarDisciplina({ nome: nomeFormatado });
       if (nova?.id) {
-        setLocalDisciplinas(prev => [...prev, nova]);
+        setLocalDisciplinas(prev => {
+          if (prev.some(d => d.id === nova.id)) return prev;
+          return [...prev, nova];
+        });
         setDisciplinaId(nova.id);
         onRecarregar();
       }
     } catch (err: any) {
-      setError(err.message || 'Erro ao cadastrar.');
+      setError(err.message || 'Erro ao cadastrar disciplina.');
       throw err;
     }
   };
 
   const excluirDisciplina = async (id: string) => {
     try {
+      setError(null);
       await dbOps.excluirDisciplina(id);
       setLocalDisciplinas(prev => prev.filter(d => d.id !== id));
       if (id === disciplinaId) setDisciplinaId('');
       onRecarregar();
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Erro ao excluir disciplina.');
       throw err;
     }
   };
@@ -186,6 +206,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   };
   const temaAtual = (categoria === 'teorica' ? tituloTeorica : tema).trim();
   const handleDisciplinaChange = (nome: string) => {
+    if (!nome) {
+      setDisciplinaId('');
+      return;
+    }
     const disc = localDisciplinas.find(d => d.nome === nome);
     if (disc) setDisciplinaId(disc.id);
   };
@@ -288,35 +312,34 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
           {/* 1. Professor */}
           <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              1. Professor / Docente Responsável *
-            </label>
-            <select
-              value={professorId}
-              disabled={!isAdmin}
-              onChange={(e) => setProfessorId(e.target.value)}
-              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60"
-            >
-              {professores.map(p => (
-                <option key={p.id} value={p.id}>{p.nome} {p.papel === 'admin' ? '(Admin)' : ''}</option>
-              ))}
-            </select>
+            <CampoListaFlutuante
+              label="1. Professor / Docente Responsável *"
+              valor={professores.find(p => p.id === professorId)?.nome || ''}
+              onChange={(nome) => {
+                const p = professores.find(pr => pr.nome === nome);
+                if (p) setProfessorId(p.id);
+              }}
+              opcoes={professores.map(p => ({ id: p.id, texto: p.nome }))}
+              aberto={abertoProfessor}
+              onAbrirChange={(a) => { setAbertoProfessor(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoTurma(false); setAbertoIntervalo(false); }}}
+              placeholder="Selecione o professor..."
+            />
           </div>
 
           {/* 2. Turma */}
           <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              2. Turma de Medicina BMF4 *
-            </label>
-            <select
-              value={turmaId}
-              onChange={(e) => setTurmaId(e.target.value)}
-              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
-            >
-              {[...turmas].sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
-                <option key={t.id} value={t.id}>{t.nome} - {t.semestre}</option>
-              ))}
-            </select>
+            <CampoListaFlutuante
+              label="2. Turma de Medicina BMF4 *"
+              valor={turmas.find(t => t.id === turmaId)?.nome || ''}
+              onChange={(nome) => {
+                const t = turmas.find(tr => tr.nome === nome.split(' - ')[0]);
+                if (t) setTurmaId(t.id);
+              }}
+              opcoes={turmas.sort((a, b) => a.nome.localeCompare(b.nome)).map(t => ({ id: t.id, texto: `${t.nome} - ${t.semestre}` }))}
+              aberto={abertoTurma}
+              onAbrirChange={(a) => { setAbertoTurma(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoIntervalo(false); }}}
+              placeholder="Selecione a turma..."
+            />
           </div>
 
           {/* 3. Categoria & Atividade */}
@@ -353,10 +376,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
               <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
                 <CampoListaFlutuante
                   label="Disciplina"
-                  valor={disciplinaOpcoes.find(d => d.id === disciplinaId)?.nome || ''}
-                  onChange={(v) => setDisciplinaId(disciplinaOpcoes.find(d => d.nome === v)?.id || '')}
+                  valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
+                  onChange={handleDisciplinaChange}
                   opcoes={disciplinaOpcoesFormatadas}
-                  onCadastrar={async (t) => { const n = await dbOps.criarDisciplina({ nome: t }); if (n?.id) setDisciplinaId(n.id); }}
+                  onCadastrar={cadastrarDisciplina}
                   onExcluir={excluirDisciplina}
                   obrigatorio
                   placeholder="Selecione ou digite para cadastrar..."
@@ -431,10 +454,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 <div className="bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
                   <CampoListaFlutuante
                     label="Disciplina da Prática"
-                    valor={disciplinaOpcoes.find(d => d.id === disciplinaId)?.nome || ''}
-                    onChange={(v) => setDisciplinaId(disciplinaOpcoes.find(d => d.nome === v)?.id || '')}
+                    valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
+                    onChange={handleDisciplinaChange}
                     opcoes={disciplinaOpcoesFormatadas}
-                    onCadastrar={async (t) => { const n = await dbOps.criarDisciplina({ nome: t }); if (n?.id) setDisciplinaId(n.id); }}
+                    onCadastrar={cadastrarDisciplina}
                     onExcluir={excluirDisciplina}
                     obrigatorio
                     placeholder="Selecione ou digite para cadastrar..."
@@ -519,8 +542,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
               valor={temaAtual}
               onChange={handleTemaChange}
               opcoes={temasFormatados}
-              onCadastrar={async (t) => await dbOps.criarTema(t, currentProfessor?.id)}
-              onExcluir={dbOps.excluirTema}
+              onCadastrar={salvarTema}
+              onExcluir={excluirTema}
               onLimparTodos={limparTemas}
               permitirTextoLivre
               placeholder="Ex: Anatomia Topográfica & Dissecação"
@@ -545,22 +568,26 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
           {/* QR Interval */}
           <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              Intervalo de Rotação do QR Code Dinâmico
-            </label>
-            <select
-              value={intervalo}
-              onChange={(e) => setIntervalo(Number(e.target.value))}
-              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
-            >
-              <option value={12}>12 segundos (Altíssima segurança)</option>
-              <option value={15}>15 segundos</option>
-              <option value={30}>30 segundos</option>
-              <option value={60}>60 segundos (Padrão)</option>
-              <option value={120}>120 segundos (2 minutos)</option>
-              <option value={300}>300 segundos (5 minutos)</option>
-              <option value={600}>600 segundos (10 minutos)</option>
-            </select>
+            <CampoListaFlutuante
+              label="Intervalo de Rotação do QR Code Dinâmico"
+              valor={`${intervalo} segundos`}
+              onChange={(texto) => {
+                const val = parseInt(texto.split(' ')[0]);
+                if (!isNaN(val)) setIntervalo(val);
+              }}
+              opcoes={[
+                { id: '12', texto: '12 segundos' },
+                { id: '15', texto: '15 segundos' },
+                { id: '30', texto: '30 segundos' },
+                { id: '60', texto: '60 segundos' },
+                { id: '120', texto: '120 segundos' },
+                { id: '300', texto: '300 segundos' },
+                { id: '600', texto: '600 segundos' },
+              ]}
+              aberto={abertoIntervalo}
+              onAbrirChange={(a) => { setAbertoIntervalo(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); }}}
+              placeholder="Selecione o intervalo..."
+            />
           </div>
         </form>
 

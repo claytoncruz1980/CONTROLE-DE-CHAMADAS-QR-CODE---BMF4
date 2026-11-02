@@ -76,3 +76,8 @@ table { max-width: 100%; }
 .animate-splash-bg {
   animation: splashBgZoom 1500ms ease-out forwards;
 }
+
+.fullscreen-mode .top-action-bar {
+  display: none !important;
+}
+
