@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Camera, Zap, X, AlertTriangle, CheckCircle, RotateCcw, Smartphone, Trash2 } from 'lucide-react';
+import { Camera, X, CheckCircle, AlertTriangle, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { supabase } from '../lib/supabase';
 import { useToast } from './ToastProvider';
@@ -20,7 +20,9 @@ interface Leitura {
   nome: string;
   ra: string;
   hora: string;
-  resultado: 'ok' | 'ja_presente' | 'erro';
+  resultado: 'ok' | 'ja_presente' | 'fora_da_turma' | 'ra_inexistente' | 'erro';
+  mensagem?: string;
+  alunoId?: string;
 }
 
 export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado, soundEnabled, onClose, onRefresh }) => {
@@ -30,32 +32,126 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
   const [leituras, setLeituras] = useState<Leitura[]>([]);
   const [cameraAtiva, setCameraAtiva] = useState(false);
   const [contador, setContador] = useState({ presentes: 0, total: 0 });
+  const [alunoForaModal, setAlunoForaModal] = useState<{ ra: string; alunoId?: string; nome?: string } | null>(null);
+  
   const inputRef = useRef<HTMLInputElement>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const lastReadRef = useRef<{ ra: string; time: number }>({ ra: '', time: 0 });
-  const registrar = useCallback(async (p_ra: string) => {
-    // ... (código existente da função)
-  }, [chamada.id, chamada.status, periodo, soundEnabled, toast, confirmar]);
-
   const bufferRef = useRef<string>('');
 
-  // Contador de presentes / total
+  const playSound = useCallback((tipo: 'sucesso' | 'aviso' | 'erro') => {
+    if (!soundEnabled) return;
+    try {
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      if (tipo === 'sucesso') {
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      } else if (tipo === 'aviso') {
+        osc.frequency.setValueAtTime(440, ctx.currentTime); // A4
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+      } else {
+        osc.frequency.setValueAtTime(220, ctx.currentTime); // A3
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      }
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (tipo === 'erro' ? 0.4 : 0.3));
+    } catch (e) {}
+  }, [soundEnabled]);
+
+  const registrar = useCallback(async (p_ra: string) => {
+    const limpo = (p_ra || '').trim();
+    if (!limpo) return;
+
+    const agora = Date.now();
+    if (limpo === lastReadRef.current.ra && agora - lastReadRef.current.time < 3000) {
+      return; // Evita leitura repetida em menos de 3s
+    }
+    lastReadRef.current = { ra: limpo, time: agora };
+    setRa('');
+
+    try {
+      const { data, error } = await supabase.rpc('registrar_presenca_professor', {
+        p_chamada_id: chamada.id,
+        p_periodo: periodo,
+        p_ra: limpo,
+        p_device_id: null
+      });
+
+      if (error) throw error;
+      const res = data as any;
+
+      if (!res || !res.codigo) {
+        throw new Error('Resposta inválida do servidor.');
+      }
+
+      const horaStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      if (res.codigo === 'ok') {
+        playSound('sucesso');
+        toast('success', 'Presença Registrada', `${res.nome || limpo} - ${horaStr}`);
+        setLeituras(prev => [{
+          id: Math.random().toString(),
+          nome: res.nome || limpo,
+          ra: limpo,
+          hora: horaStr,
+          resultado: 'ok',
+          mensagem: res.mensagem
+        }, ...prev]);
+        onRefresh();
+      } else if (res.codigo === 'ja_presente') {
+        playSound('aviso');
+        toast('warning', 'Já Registrado', res.mensagem);
+        setLeituras(prev => [{
+          id: Math.random().toString(),
+          nome: res.nome || limpo,
+          ra: limpo,
+          hora: horaStr,
+          resultado: 'ja_presente',
+          mensagem: res.mensagem
+        }, ...prev]);
+      } else if (res.codigo === 'fora_da_turma') {
+        playSound('erro');
+        toast('error', 'Fora da Turma', res.mensagem);
+        setAlunoForaModal({ ra: limpo, alunoId: res.aluno_id, nome: res.nome });
+      } else if (res.codigo === 'ra_inexistente') {
+        playSound('erro');
+        toast('error', 'RA Inexistente', res.mensagem);
+        setAlunoForaModal({ ra: limpo });
+      } else {
+        playSound('erro');
+        toast('error', 'Aviso', res.mensagem || 'Não foi possível registrar.');
+      }
+    } catch (err: any) {
+      playSound('erro');
+      toast('error', 'Erro', err.message || 'Erro ao processar leitura.');
+    }
+  }, [chamada.id, periodo, playSound, toast, onRefresh]);
+
+  // Carregar contador
   useEffect(() => {
     const fetchContador = async () => {
-        const { data, error } = await supabase.from('presencas')
-            .select('aluno_id', { count: 'exact' })
-            .eq('chamada_id', chamada.id)
-            .eq('periodo', periodo === 'integral' ? '1a' : periodo)
-            .eq('status', 'presente');
-        
-        const total = await supabase.from('turma_alunos')
-            .select('aluno_id', { count: 'exact' })
-            .eq('turma_id', chamada.turma_id);
+      const { data } = await supabase.from('presencas')
+        .select('aluno_id')
+        .eq('chamada_id', chamada.id)
+        .eq('periodo', periodo === 'integral' ? '1a' : periodo)
+        .eq('status', 'presente');
 
-        setContador({ 
-            presentes: data?.length || 0, 
-            total: total.count || 0 
-        });
+      const total = await supabase.from('turma_alunos')
+        .select('aluno_id', { count: 'exact' })
+        .eq('turma_id', chamada.turma_id);
+
+      setContador({
+        presentes: new Set((data || []).map((p: any) => p.aluno_id)).size,
+        total: total.count || 0
+      });
     };
     fetchContador();
   }, [chamada.id, chamada.turma_id, periodo, leituras]);
@@ -63,99 +159,181 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
   // Captura global de teclado (Leitor USB/Bluetooth)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Enter') {
-            if (bufferRef.current.length > 0) {
-                registrar(bufferRef.current);
-                bufferRef.current = '';
-            }
-        } else if (e.key.length === 1) {
-            bufferRef.current += e.key;
-            setTimeout(() => bufferRef.current = '', 100); // Buffer curto
+      if (e.key === 'Enter') {
+        if (bufferRef.current.length > 0) {
+          registrar(bufferRef.current);
+          bufferRef.current = '';
         }
+      } else if (e.key.length === 1) {
+        bufferRef.current += e.key;
+        setTimeout(() => { bufferRef.current = ''; }, 100);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [registrar]);
 
+  // Inicializar Câmera Html5Qrcode
   useEffect(() => {
     if (chamada.status === 'encerrada') return;
     const scanner = new Html5Qrcode("reader");
     scannerRef.current = scanner;
 
     const startCamera = async () => {
-        try {
-            // Tenta usar BarcodeDetector nativo se disponível
-            const config = {
-                fps: 15,
-                qrbox: { width: 250, height: 250 },
-                formatsToSupport: ['qr_code', 'code_128', 'ean_13']
-            };
-            await scanner.start(
-                { facingMode: "environment" },
-                config,
-                (decodedText) => registrar(decodedText),
-                (errorMessage) => { /* ignora erros de leitura */ }
-            );
-            setCameraAtiva(true);
-        } catch (err) {
-            console.error(err);
-            toast('error', 'Erro Câmera', 'Não foi possível acessar a câmera.');
-        }
+      try {
+        await scanner.start(
+          { facingMode: "environment" },
+          { fps: 15, qrbox: { width: 250, height: 250 } },
+          (decodedText) => registrar(decodedText),
+          () => {}
+        );
+        setCameraAtiva(true);
+      } catch (err) {
+        console.error('Erro ao iniciar câmera:', err);
+      }
     };
 
     startCamera();
 
     return () => {
-        scanner.stop().catch(console.error);
+      scanner.stop().catch(() => {});
     };
-  }, [registrar, toast, chamada.status]);
+  }, [registrar, chamada.status]);
+
+  const handleCadastrarVincular = async () => {
+    if (!alunoForaModal) return;
+    try {
+      const { data, error } = await supabase.rpc('adicionar_aluno_turma_e_registrar', {
+        p_chamada_id: chamada.id,
+        p_turma_id: chamada.turma_id,
+        p_ra: alunoForaModal.ra,
+        p_nome: alunoForaModal.nome || `Aluno RA ${alunoForaModal.ra}`,
+        p_periodo: periodo
+      });
+      if (error) throw error;
+      toast('success', 'Sucesso', 'Aluno cadastrado/vinculado e presença registrada!');
+      setAlunoForaModal(null);
+      onRefresh();
+    } catch (err: any) {
+      toast('error', 'Erro', err.message || 'Erro ao cadastrar aluno.');
+    }
+  };
+
+  const handleIgnorarAlerta = async () => {
+    try {
+      await supabase.from('presenca_alertas')
+        .update({ resolvido: true })
+        .eq('chamada_id', chamada.id)
+        .eq('ra', alunoForaModal?.ra);
+      setAlunoForaModal(null);
+    } catch (err) {}
+  };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--color-bg-app)] p-4 flex flex-col gap-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold text-white">Ler RA ({contador.presentes}/{contador.total})</h2>
-        <button onClick={onClose} className="p-2 bg-white/5 rounded-full"><X/></button>
-      </div>
-      
-      {chamada.pausada && (
-          <div className="bg-amber-500/20 border border-amber-500/30 text-amber-400 p-4 rounded-2xl text-sm font-medium">
-            Chamada pausada — alunos bloqueados, você ainda pode registrar.
-          </div>
-      )}
-
-      {chamada.status === 'encerrada' ? (
-          <div className="flex-1 flex items-center justify-center text-[#8CA0BD]">Chamada encerrada.</div>
-      ) : (
-          <div className="flex-1 bg-[var(--color-surface)] rounded-3xl p-4 border border-white/10 overflow-hidden">
-            <div id="reader" className="w-full h-full rounded-2xl overflow-hidden" />
-          </div>
-      )}
-
-      <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10 space-y-4">
-        <input
-          ref={inputRef}
-          value={ra}
-          onChange={(e) => setRa(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && registrar(ra)}
-          placeholder="Digite o RA e dê Enter"
-          inputMode="numeric"
-          className="w-full bg-[var(--color-bg-header)] rounded-xl p-4 text-white font-bold"
-          disabled={chamada.status === 'encerrada'}
-        />
-        <button onClick={() => registrar(ra)} className="w-full py-4 bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold rounded-xl" disabled={chamada.status === 'encerrada'}>
-            Registrar Manualmente
+    <div className="fixed inset-0 z-50 bg-[var(--color-bg-app)] p-4 flex flex-col gap-4 overflow-y-auto">
+      <div className="flex justify-between items-center bg-[var(--color-surface)] p-4 rounded-2xl border border-white/10">
+        <div>
+          <h2 className="text-lg font-bold text-white">Leitor Moderno de RA</h2>
+          <p className="text-xs text-[#8CA0BD]">Presentes: <span className="text-emerald-400 font-bold">{contador.presentes}</span> / {contador.total} alunos</p>
+        </div>
+        <button onClick={onClose} className="p-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl transition-colors">
+          <X className="w-5 h-5" />
         </button>
       </div>
 
-      <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10">
-        <h3 className="text-white font-bold mb-2">Últimas Leituras</h3>
+      {chamada.pausada && (
+        <div className="bg-amber-500/20 border border-amber-500/30 text-amber-400 p-3 rounded-xl text-xs font-medium">
+          Chamada pausada — alunos bloqueados, você ainda pode registrar.
+        </div>
+      )}
+
+      {/* Alerta modal para aluno fora da turma / inexistente */}
+      {alunoForaModal && (
+        <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[var(--color-surface)] border border-amber-500/40 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3 text-amber-400">
+              <AlertTriangle className="w-6 h-6 shrink-0" />
+              <h3 className="text-base font-bold text-white">Atenção: RA não vinculado</h3>
+            </div>
+            <p className="text-xs text-[#8CA0BD]">
+              O RA <b className="text-white font-mono">{alunoForaModal.ra}</b> {alunoForaModal.alunoId ? 'não pertence a esta turma.' : 'não está cadastrado no sistema.'} Deseja cadastrar/vincular e registrar a presença agora?
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={handleCadastrarVincular}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5"
+              >
+                <UserPlus className="w-4 h-4" /> Cadastrar & Registrar
+              </button>
+              <button
+                onClick={handleIgnorarAlerta}
+                className="py-2.5 px-4 rounded-xl bg-white/5 text-white font-medium text-xs hover:bg-white/10"
+              >
+                Ignorar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {chamada.status === 'encerrada' ? (
+        <div className="flex-1 bg-[var(--color-surface)] rounded-3xl p-8 flex items-center justify-center text-center text-[#8CA0BD] border border-white/10">
+          Chamada encerrada. Câmera e leituras bloqueadas.
+        </div>
+      ) : (
+        <div className="bg-[var(--color-surface)] rounded-3xl p-4 border border-white/10 relative overflow-hidden flex flex-col items-center justify-center min-h-[240px]">
+          <div id="reader" className="w-full max-w-sm rounded-2xl overflow-hidden" />
+          {!cameraAtiva && (
+            <div className="text-xs text-[#8CA0BD] mt-2">Iniciando câmera... Utilize também o leitor USB ou digitação abaixo.</div>
+          )}
+        </div>
+      )}
+
+      {/* Input manual */}
+      <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10 space-y-3">
+        <div className="flex gap-2">
+          <input
+            ref={inputRef}
+            type="text"
+            value={ra}
+            onChange={(e) => setRa(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && registrar(ra)}
+            placeholder="Digite o RA e pressione Enter..."
+            disabled={chamada.status === 'encerrada'}
+            className="flex-1 bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-[#8CA0BD] focus:outline-none focus:border-[var(--color-primary)] font-mono"
+          />
+          <button
+            onClick={() => registrar(ra)}
+            disabled={chamada.status === 'encerrada' || !ra.trim()}
+            className="py-3 px-6 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs disabled:opacity-50"
+          >
+            Registrar
+          </button>
+        </div>
+      </div>
+
+      {/* Últimas leituras */}
+      <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10 space-y-3 flex-1 overflow-y-auto">
+        <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider">Últimas Leituras nesta Sessão</div>
         <div className="space-y-2">
-            {leituras.map(l => (
-                <div key={l.id} className="flex justify-between items-center p-2 bg-white/5 rounded-lg text-sm">
-                    <span className="text-white truncate">{l.nome} ({l.ra})</span>
-                    <span className="text-[#8CA0BD]">{l.hora}</span>
+          {leituras.length === 0 ? (
+            <div className="text-xs text-[#8CA0BD] text-center py-6">Nenhuma leitura realizada ainda.</div>
+          ) : (
+            leituras.map(l => (
+              <div key={l.id} className="flex items-center justify-between bg-[var(--color-bg-header)] p-3 rounded-xl border border-white/5 text-xs">
+                <div>
+                  <div className="font-bold text-white">{l.nome} <span className="font-mono text-[#8CA0BD]">({l.ra})</span></div>
+                  <div className="text-[11px] text-[#8CA0BD]">{l.mensagem || (l.resultado === 'ok' ? 'Presença confirmada' : 'Aviso')}</div>
                 </div>
-            ))}
+                <div className="text-right">
+                  <div className={`font-bold ${l.resultado === 'ok' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {l.resultado === 'ok' ? 'OK' : 'Já Presente'}
+                  </div>
+                  <div className="text-[10px] text-[#8CA0BD] font-mono">{l.hora}</div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
