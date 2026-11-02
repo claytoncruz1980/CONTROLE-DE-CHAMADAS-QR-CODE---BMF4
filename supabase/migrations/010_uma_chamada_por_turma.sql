@@ -1,5 +1,16 @@
 -- 010_uma_chamada_por_turma.sql
 -- Garante que cada turma só pode ter 1 chamada com status 'aberta' por vez.
+-- Primeiro fecha ou limpa chamadas duplicadas abertas na mesma turma para evitar conflito de índice único.
+
+update public.chamadas
+set status = 'encerrada', encerrada_em = now()
+where id in (
+  select id from (
+    select id, row_number() over (partition by turma_id order by created_at desc) as rn
+    from public.chamadas
+    where status = 'aberta'
+  ) t where t.rn > 1
+);
 
 create unique index if not exists chamadas_uma_aberta_por_turma_idx
   on public.chamadas (turma_id)
