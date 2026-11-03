@@ -21,6 +21,7 @@ interface TelaoPageProps {
   atestados: Atestado[];
   currentProfessor: Professor;
   onExit: () => void;
+  onOpenModalNovaAula: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   onSelectChamadaId?: (id: string) => void;
@@ -37,6 +38,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   atestados,
   currentProfessor,
   onExit,
+  onOpenModalNovaAula,
   soundEnabled,
   onToggleSound,
   onSelectChamadaId,
@@ -129,6 +131,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
       setEncerrando(true);
       await dbOps.encerrarChamadaRpc(activeChamada.id);
       onExit();
+      onOpenModalNovaAula();
     } catch (err: any) {
       toast('error', 'Erro ao Encerrar', err.message || 'Erro ao encerrar a chamada.');
     } finally {

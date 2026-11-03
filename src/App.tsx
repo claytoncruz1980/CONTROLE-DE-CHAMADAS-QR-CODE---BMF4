@@ -632,6 +632,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 chamadas={chamadas}
                 currentProfessor={currentProfessor}
                 onExit={() => setActiveTab('chamada')}
+                onOpenModalNovaAula={() => openModalAbrirAula({categoria: 'pratica', subtipo: 'regular'})}
                 soundEnabled={soundEnabled}
                 onToggleSound={handleToggleSound}
                 onSelectChamadaId={(cId) => setTelaoChamadaId(cId)}
