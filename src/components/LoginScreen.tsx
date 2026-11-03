@@ -157,31 +157,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
                         setSelectedProf(p);
                         setError(null);
                       }}
-                      className={`flex items-center justify-between p-3.5 rounded-2xl cursor-pointer transition-all border ${
+                      className={`flex items-center justify-between p-3.5 rounded-2xl cursor-pointer transition-all border gap-3 ${
                         isSelected
                           ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)] shadow-md shadow-[var(--color-primary)]/10'
                           : 'bg-[var(--color-bg-header)] border-white/5 hover:border-white/20'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm ${
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 ${
                           isSelected ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)]' : 'bg-[#152545] text-[var(--color-primary)]'
                         }`}>
                           {initials}
                         </div>
-                        <div>
-                          <div className="font-semibold text-sm text-white flex items-center gap-2">
-                            {p.nome}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-white">
+                              {p.nome}
+                            </span>
                             {p.papel === 'admin' && (
-                              <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-normal">
+                              <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold whitespace-nowrap shrink-0">
                                 ★ Admin Geral
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-[#8CA0BD]">{p.email}</div>
+                          <div className="text-xs text-[#8CA0BD] truncate mt-0.5">{p.email}</div>
                         </div>
                       </div>
-                      <div className={`w-6 h-6 rounded-full border flex items-center justify-center ${
+                      <div className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ml-1.5 ${
                         isSelected ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-bg-app)]' : 'border-white/20'
                       }`}>
                         {isSelected && <UserCheck className="w-3.5 h-3.5" />}

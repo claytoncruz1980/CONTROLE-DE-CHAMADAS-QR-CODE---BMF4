@@ -273,7 +273,6 @@ interface PainelProps {
 
 function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const [activeTab, setActiveTab] = useState<TabType>('visao_geral');
-  const [selectedTurmaId, setSelectedTurmaId] = useState<string>('');
   const [soundEnabled, setSoundEnabled] = useState(() => {
     const saved = localStorage.getItem('bmf4_sound_enabled');
     return saved !== null ? JSON.parse(saved) : true;
@@ -357,14 +356,102 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
     };
   }, []);
 
-  // Turma selecionada: garante que sempre aponte para uma turma que existe
+  // Turma selecionada com persistência
+  const [selectedTurmaId, setSelectedTurmaId] = useState<string>(() => {
+    return localStorage.getItem('bmf4_selected_turma_id') || '';
+  });
+  const initialTurmaResolved = useRef(false);
+
+  const handleSelectTurma = useCallback((turmaId: string) => {
+    setSelectedTurmaId(turmaId);
+    if (turmaId) {
+      localStorage.setItem('bmf4_selected_turma_id', turmaId);
+    }
+  }, []);
+
+  // Determina a melhor turma:
+  // 1. Chamada atualmente aberta (preferência do docente logado, depois qualquer aberta)
+  // 2. Chamada aberta pela última vez (mais recente no histórico)
+  // 3. Salva no localStorage
+  // 4. Primeira turma disponível
+  const obterTurmaPrioritaria = useCallback((): string => {
+    if (!turmas || turmas.length === 0) return '';
+
+    // 1. Chamada aberta no momento
+    const abertaMinha = chamadas.find(c => c.status === 'aberta' && c.professor_id === currentProfessor.id);
+    if (abertaMinha && turmas.some(t => t.id === abertaMinha.turma_id)) {
+      return abertaMinha.turma_id;
+    }
+
+    const abertaGeral = chamadas.find(c => c.status === 'aberta');
+    if (abertaGeral && turmas.some(t => t.id === abertaGeral.turma_id)) {
+      return abertaGeral.turma_id;
+    }
+
+    // 2. Chamada aberta pela última vez (mais recente no histórico)
+    if (chamadas.length > 0) {
+      const maisRecente = [...chamadas].sort((a, b) =>
+        (b.created_at || b.data_aula || '').localeCompare(a.created_at || a.data_aula || '')
+      )[0];
+      if (maisRecente && turmas.some(t => t.id === maisRecente.turma_id)) {
+        return maisRecente.turma_id;
+      }
+    }
+
+    // 3. Persistência local prévia
+    const saved = localStorage.getItem('bmf4_selected_turma_id');
+    if (saved && turmas.some(t => t.id === saved)) {
+      return saved;
+    }
+
+    // 4. Primeira turma da lista
+    return turmas[0].id;
+  }, [turmas, chamadas, currentProfessor.id]);
+
+  // Ao abrir o app / carregar dados: selecionar turma prioritária
   useEffect(() => {
     if (turmas.length === 0) {
       if (selectedTurmaId) setSelectedTurmaId('');
-    } else if (!selectedTurmaId || !turmas.some(t => t.id === selectedTurmaId)) {
-      setSelectedTurmaId(turmas[0].id);
+      return;
     }
-  }, [turmas, selectedTurmaId]);
+
+    if (!initialTurmaResolved.current && chamadas !== undefined) {
+      const targetId = obterTurmaPrioritaria();
+      if (targetId) {
+        setSelectedTurmaId(targetId);
+        localStorage.setItem('bmf4_selected_turma_id', targetId);
+        initialTurmaResolved.current = true;
+      }
+    } else if (!selectedTurmaId || !turmas.some(t => t.id === selectedTurmaId)) {
+      const targetId = obterTurmaPrioritaria();
+      if (targetId) {
+        setSelectedTurmaId(targetId);
+      }
+    }
+  }, [turmas, chamadas, obterTurmaPrioritaria, selectedTurmaId]);
+
+  // Ao retornar ao app (troca de aba, desbloqueio de celular, foco):
+  // Se houver uma chamada aberta, atualiza imediatamente para a turma dela
+  useEffect(() => {
+    const handleRetornoApp = () => {
+      if (document.visibilityState === 'visible' && turmas.length > 0) {
+        const aberta = chamadas.find(c => c.status === 'aberta' && c.professor_id === currentProfessor.id) ||
+                       chamadas.find(c => c.status === 'aberta');
+        if (aberta && turmas.some(t => t.id === aberta.turma_id)) {
+          setSelectedTurmaId(aberta.turma_id);
+          localStorage.setItem('bmf4_selected_turma_id', aberta.turma_id);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleRetornoApp);
+    window.addEventListener('focus', handleRetornoApp);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleRetornoApp);
+      window.removeEventListener('focus', handleRetornoApp);
+    };
+  }, [turmas, chamadas, currentProfessor.id]);
 
   // Inatividade: 4 horas (o professor pode ficar projetando o telão sem mexer no painel)
   useEffect(() => {
@@ -391,6 +478,9 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
     if (novaChamada?.id) {
       setTelaoChamadaId(novaChamada.id);
     }
+    if (payload?.turma_id) {
+      handleSelectTurma(payload.turma_id);
+    }
     setActiveTab('telao');
   };
 
@@ -406,7 +496,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         currentProfessor={currentProfessor}
         turmas={turmas}
         selectedTurmaId={selectedTurmaId}
-        onSelectTurma={setSelectedTurmaId}
+        onSelectTurma={handleSelectTurma}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onOpenSettings={() => setActiveTab('ajustes')}
@@ -532,7 +622,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
               chamadas={chamadas}
               currentProfessor={currentProfessor}
               selectedTurmaId={selectedTurmaId}
-              onSelectTurma={setSelectedTurmaId}
+              onSelectTurma={handleSelectTurma}
             />
           )}
 
