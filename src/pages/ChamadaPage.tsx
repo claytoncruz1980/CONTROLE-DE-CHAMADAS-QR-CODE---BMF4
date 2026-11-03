@@ -172,6 +172,8 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     }
   };
 
+  const [showProximaAulaBanner, setShowProximaAulaBanner] = useState(false);
+
   const handleEncerrarChamada = async () => {
     if (!activeChamada) return;
     const ok = await confirmar({
@@ -184,6 +186,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     try {
       setActionError(null);
       await dbOps.encerrarChamadaRpc(activeChamada.id);
+      setShowProximaAulaBanner(true);
     } catch (err: any) {
       console.error('Erro ao encerrar chamada:', err);
       setActionError(err.message || 'Erro ao encerrar chamada');
@@ -220,6 +223,32 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
             onRefresh={() => {}}
         />
       )}
+      {showProximaAulaBanner && (
+        <div className="bg-emerald-500/20 border-2 border-emerald-400 p-5 rounded-3xl text-white flex items-center justify-between gap-4 shadow-2xl animate-pulse">
+          <div>
+            <h3 className="font-bold text-sm text-emerald-300">Chamada encerrada com sucesso!</h3>
+            <p className="text-xs text-[#E6EDF7] mt-0.5">O sistema está pronto para abrir a 2ª Chamada (2ª Aula) desta turma.</p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <button
+              onClick={() => {
+                setShowProximaAulaBanner(false);
+                onOpenModalNovaAula();
+              }}
+              className="py-2.5 px-4 bg-emerald-500 text-slate-950 font-black text-xs rounded-xl shadow-md hover:bg-emerald-400 transition-colors flex items-center gap-1.5"
+            >
+              <Play className="w-4 h-4" /> Abrir 2ª Aula Agora
+            </button>
+            <button
+              onClick={() => setShowProximaAulaBanner(false)}
+              className="p-2 text-white/70 hover:text-white rounded-xl bg-white/5"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeChamada && <AlertasPresenca chamadaId={activeChamada.id} />}
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm flex items-center gap-3">

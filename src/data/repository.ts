@@ -452,5 +452,12 @@ export const dbOps = {
     const { data, error } = await supabase.storage.from('atestados').createSignedUrl(filePath, 300);
     if (error) throw error;
     return data.signedUrl;
+  },
+
+  async desvincularDispositivo(aluno_id: string) {
+    const { error } = await supabase.from('aluno_dispositivos').delete().eq('aluno_id', aluno_id);
+    if (error) {
+      console.warn('Aviso ao desvincular dispositivo:', error);
+    }
   }
 };

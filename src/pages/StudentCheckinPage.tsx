@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { Shield, CheckCircle, AlertTriangle, User } from 'lucide-react';
+import { Shield, CheckCircle, AlertTriangle, User, X } from 'lucide-react';
 
 interface StudentCheckinPageProps {
   /** Sem token = modo "digitar código da aula + senha" */
@@ -24,6 +24,11 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
       localStorage.setItem('bmf4_device_id', dId);
     }
     setDeviceId(dId);
+
+    const savedRa = localStorage.getItem('bmf4_aluno_ra');
+    if (savedRa) {
+      setRa(savedRa);
+    }
   }, []);
 
   const handleCheckin = async (e: React.FormEvent) => {
@@ -66,6 +71,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
         throw new Error(msg);
       }
 
+      localStorage.setItem('bmf4_aluno_ra', ra.trim());
       setSuccessMsg(`Presença registrada, ${data.nome_aluno || 'Estudante'}! Você já pode fechar esta página.`);
     } catch (err: any) {
       console.error('Erro no check-in:', err);
@@ -77,7 +83,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-8 shadow-2xl text-center space-y-6">
+      <div className="max-w-md w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-8 shadow-2xl text-center space-y-6 relative">
         <div className="w-16 h-16 rounded-2xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center mx-auto">
           <Shield className="w-8 h-8" />
         </div>
@@ -90,9 +96,28 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token })
         </div>
 
         {successMsg && (
-          <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 p-5 rounded-2xl text-sm flex flex-col items-center gap-3">
-            <CheckCircle className="w-8 h-8 text-emerald-400" />
-            <span className="font-medium">{successMsg}</span>
+          <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 p-6 rounded-2xl text-sm flex flex-col items-center gap-4 relative">
+            <button
+              onClick={() => {
+                try { window.close(); } catch (e) {}
+                setSuccessMsg(null);
+              }}
+              className="absolute top-3 right-3 p-2 text-emerald-400 hover:text-white rounded-lg hover:bg-emerald-500/20 transition-all"
+              title="Fechar página"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <CheckCircle className="w-10 h-10 text-emerald-400" />
+            <span className="font-bold text-base leading-relaxed">{successMsg}</span>
+            <button
+              onClick={() => {
+                try { window.close(); } catch (e) {}
+                setSuccessMsg(null);
+              }}
+              className="py-2.5 px-6 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs shadow-lg hover:bg-emerald-400 transition-colors"
+            >
+              Fechar Tela (X)
+            </button>
           </div>
         )}
 

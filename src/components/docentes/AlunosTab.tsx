@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { AlertTriangle, Edit, FileUp, GraduationCap, Plus, Printer, Search, Trash2, UserMinus, Users } from 'lucide-react';
+import { AlertTriangle, Edit, FileUp, GraduationCap, Plus, Printer, Search, ShieldOff, Trash2, UserMinus, Users } from 'lucide-react';
 import { Aluno, Chamada, Presenca, Turma, TurmaAluno } from '../../types/db';
 import { dbOps } from '../../data/repository';
 import { ImportarAlunosModal } from './ImportarAlunosModal';
@@ -185,6 +185,22 @@ export const AlunosTab: React.FC<Props> = ({
     }
   };
 
+  const desvincularDispositivoAluno = async (alunoId: string) => {
+    const ok = await confirmar({
+      titulo: 'Desvincular Dispositivo?',
+      mensagem: 'Deseja desvincular o dispositivo cadastrado para este aluno? Ele poderá registrar um novo dispositivo no próximo check-in.',
+      confirmarTexto: 'Desvincular Dispositivo',
+      tom: 'aviso',
+    });
+    if (!ok) return;
+    try {
+      await dbOps.desvincularDispositivo(alunoId);
+      notify('Dispositivo desvinculado com sucesso.');
+    } catch (err: any) {
+      notify(err.message || 'Erro ao desvincular dispositivo.', 'erro');
+    }
+  };
+
   // ---------- QRs ----------
   const imprimirQrs = async () => {
     if (stats.length === 0) return;
@@ -283,6 +299,7 @@ export const AlunosTab: React.FC<Props> = ({
                     <td className="py-3 px-3">
                       <div className="flex justify-end gap-1.5">
                         <button className={iconBtn} title="Editar" onClick={() => abrirEditar(aluno)}><Edit className="w-4 h-4" /></button>
+                        <button className={iconBtn} title="Desvincular Dispositivo" onClick={() => desvincularDispositivoAluno(aluno.id)}><ShieldOff className="w-4 h-4 text-amber-400" /></button>
                         <button className={iconBtn} title="Remover da turma" onClick={() => removerDaTurma([aluno.id])}><UserMinus className="w-4 h-4" /></button>
                         {isAdmin && <button className={iconBtnDanger} title="Excluir cadastro" onClick={() => excluirCadastros([aluno.id])}><Trash2 className="w-4 h-4" /></button>}
                       </div>
