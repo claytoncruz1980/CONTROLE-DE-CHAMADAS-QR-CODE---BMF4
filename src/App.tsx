@@ -313,6 +313,12 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
     typeof navigator !== 'undefined' && !navigator.onLine ? 'disconnected' : 'synced'
   );
 
+  const [defaultAulaParams, setDefaultAulaParams] = useState<{categoria?: 'teorica' | 'pratica', subtipo?: 'regular' | 'atividade_pratica'} | undefined>(undefined);
+  const openModalAbrirAula = (params?: {categoria?: 'teorica' | 'pratica', subtipo?: 'regular' | 'atividade_pratica'}) => {
+    setDefaultAulaParams(params);
+    setModalAbrirAulaOpen(true);
+  };
+
   const { data: professores, loading: professoresLoading } = useProfessores();
   const { data: turmas } = useTurmas();
   const { data: disciplinas, refetch: refetchDisciplinas } = useDisciplinas();
@@ -508,7 +514,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         connectionStatus={connectionStatus}
         onSearchClick={() => setIsSearchModalOpen(true)}
         onOpenPerfil={() => setModalPerfilOpen(true)}
-        onAbrirAula={() => setModalAbrirAulaOpen(true)}
+        onAbrirAula={() => openModalAbrirAula()}
         aulaAberta={chamadas.some(c => c.turma_id === selectedTurmaId && c.status === 'aberta')}
         onIrParaChamada={() => setActiveTab('chamada')}
       />
@@ -552,7 +558,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 notas={notas}
                 atividades={atividades}
                 onSelectTab={setActiveTab}
-                onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
+                onOpenModalNovaAula={() => openModalAbrirAula()}
               />
             </PageErrorBoundary>
           )}
@@ -571,7 +577,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 atestados={atestados}
                 chamadas={chamadas}
                 currentProfessor={currentProfessor}
-                onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
+                onOpenModalNovaAula={() => openModalAbrirAula({categoria: 'pratica', subtipo: 'regular'})}
                 onNavigateToTelao={(cId) => {
                   setTelaoChamadaId(cId);
                   setActiveTab('telao');
@@ -671,7 +677,10 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
 
       <ModalAbrirAula
         isOpen={modalAbrirAulaOpen}
-        onClose={() => setModalAbrirAulaOpen(false)}
+        onClose={() => {
+          setModalAbrirAulaOpen(false);
+          setDefaultAulaParams(undefined);
+        }}
         turmas={turmas}
         disciplinas={disciplinas}
         professores={professores}
@@ -681,10 +690,13 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         currentProfessor={currentProfessor}
         selectedTurmaId={selectedTurmaId}
         chamadas={chamadas}
+        defaultCategoria={defaultAulaParams?.categoria}
+        defaultSubtipo={defaultAulaParams?.subtipo}
         onContinuarChamada={(id) => {
           setTelaoChamadaId(id);
           setActiveTab('telao');
           setModalAbrirAulaOpen(false);
+          setDefaultAulaParams(undefined);
         }}
         onRecarregar={() => {
           refetchDisciplinas();

@@ -28,6 +28,8 @@ interface ModalAbrirAulaProps {
   currentProfessor: Professor | null;
   selectedTurmaId: string;
   chamadas: Chamada[];
+  defaultCategoria?: 'teorica' | 'pratica';
+  defaultSubtipo?: 'regular' | 'atividade_pratica';
   onContinuarChamada: (id: string) => void;
   onRecarregar: () => void;
   onAbrirAula: (payload: {
@@ -59,6 +61,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   currentProfessor,
   selectedTurmaId,
   chamadas,
+  defaultCategoria,
+  defaultSubtipo,
   onContinuarChamada,
   onRecarregar,
   onAbrirAula,
@@ -66,8 +70,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [turmaId, setTurmaId] = useState(selectedTurmaId || (turmas[0]?.id ?? ''));
   const [professorId, setProfessorId] = useState(currentProfessor?.id ?? '');
   const [disciplinaId, setDisciplinaId] = useState(disciplinas[0]?.id ?? '');
-  const [categoria, setCategoria] = useState<'teorica' | 'pratica'>('pratica');
-  const [subtipo, setSubtipo] = useState<'regular' | 'atividade_pratica'>('regular');
+  const [categoria, setCategoria] = useState<'teorica' | 'pratica'>(defaultCategoria || 'pratica');
+  const [subtipo, setSubtipo] = useState<'regular' | 'atividade_pratica'>(defaultSubtipo || 'regular');
   const [atividadeId, setAtividadeId] = useState<string>('');
   const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | 'integrado'>('anatomia');
   const [tituloTeorica, setTituloTeorica] = useState('');
@@ -99,12 +103,13 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setTurmaId(selectedTurmaId);
       setProfessorId(currentProfessor?.id ?? '');
       setDisciplinaId(disciplinas[0]?.id ?? '');
-      setCategoria('teorica');
+      setCategoria(defaultCategoria || 'pratica');
+      setSubtipo(defaultSubtipo || 'regular');
       setTituloTeorica('');
       setTema('');
       setError(null);
     }
-  }, [isOpen, selectedTurmaId, currentProfessor, disciplinas]);
+  }, [isOpen, selectedTurmaId, currentProfessor, disciplinas, defaultCategoria, defaultSubtipo]);
 
   const disciplinaOpcoes = useMemo(() => {
     const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));
