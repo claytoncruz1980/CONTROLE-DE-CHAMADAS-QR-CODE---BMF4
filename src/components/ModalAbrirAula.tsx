@@ -313,7 +313,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} id="formAbrirAula" className="p-6 space-y-6 overflow-y-auto flex-1">
           {chamadaAbertaNestaTurma && (
-            <div className="bg-amber-500/15 border-2 border-amber-400/50 p-4 rounded-2xl space-y-2.5">
+            <div className="bg-amber-500/15 border-2 border-amber-400/50 p-4 rounded-2xl space-y-2.5 animate-pulse">
               <div className="flex items-center gap-2 text-amber-300 font-bold text-xs uppercase tracking-wider">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>Aula já aberta nesta turma</span>

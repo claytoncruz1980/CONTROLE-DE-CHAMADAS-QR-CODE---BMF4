@@ -198,8 +198,8 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
         </button>
       </div>
 
-      {/* Top 3 Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      {/* Top 4 Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         
         {/* Card 1: Presença média */}
         <div className="bg-[#0A1530] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
@@ -237,7 +237,28 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
           </div>
         </div>
 
-        {/* Card 3: Alunos em risco */}
+        {/* Card 3: Histórico de Chamadas */}
+        <div 
+          onClick={() => onSelectTab('relatorios')}
+          className="bg-[#0A1530] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4 cursor-pointer hover:border-[var(--color-primary)] transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Histórico</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <Calendar className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-bold text-white group-hover:text-[var(--color-primary)] transition-colors">
+              Ver Chamadas Passadas
+            </div>
+            <div className="text-[11px] text-[#8CA0BD] mt-1 lg:text-[13px] lg:text-[#A9BAD3]">
+              Gerencie presenças anteriores
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: Alunos em risco */}
         <div className="bg-[#0A1530] border border-white/10 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4 sm:col-span-2 lg:col-span-1">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#8CA0BD] lg:text-[#A9BAD3] uppercase tracking-wider">Alunos em Risco</span>
