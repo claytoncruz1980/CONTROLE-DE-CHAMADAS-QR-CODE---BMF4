@@ -111,7 +111,6 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
           ra: limpo,
           hora: horaStr,
         });
-        toast('success', 'Presença Registrada', `${res.nome || limpo} às ${horaStr}`);
         setLeituras(prev => [{
           id: Math.random().toString(),
           nome: res.nome || limpo,
@@ -131,7 +130,6 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
           ra: limpo,
           hora: horaStr,
         });
-        toast('warning', 'Já Registrado', res.mensagem);
         setLeituras(prev => [{
           id: Math.random().toString(),
           nome: res.nome || limpo,
@@ -150,7 +148,6 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
           ra: limpo,
           hora: horaStr,
         });
-        toast('error', 'Fora da Turma', res.mensagem);
         setAlunoForaModal({ ra: limpo, alunoId: res.aluno_id, nome: res.nome });
       } else if (res.codigo === 'ra_inexistente') {
         playSound('erro');
@@ -161,7 +158,6 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
           ra: limpo,
           hora: horaStr,
         });
-        toast('error', 'RA Inexistente', res.mensagem);
         setAlunoForaModal({ ra: limpo });
       } else {
         playSound('erro');
@@ -172,7 +168,6 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
           ra: limpo,
           hora: horaStr,
         });
-        toast('error', 'Aviso', res.mensagem || 'Não foi possível registrar.');
       }
     } catch (err: any) {
       playSound('erro');
@@ -183,9 +178,8 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
         ra: limpo,
         hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
       });
-      toast('error', 'Erro', err.message || 'Erro ao processar leitura.');
     }
-  }, [chamada.id, periodo, playSound, toast, onRefresh]);
+  }, [chamada.id, periodo, playSound, onRefresh]);
 
   // Carregar contador
   useEffect(() => {
