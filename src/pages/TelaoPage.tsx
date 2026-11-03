@@ -118,26 +118,11 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   const { confirmar } = useConfirm();
   const { toast } = useToast();
   const [encerrando, setEncerrando] = useState(false);
-  const handleEncerrar = async () => {
-    if (!activeChamada) return;
-    const ok = await confirmar({
-      titulo: 'Encerrar Chamada?',
-      mensagem: 'Alunos sem registro ficam com falta (ou justificada, se houver atestado aprovado).',
-      confirmarTexto: 'Encerrar',
-      tom: 'perigo',
-    });
-    if (!ok) return;
-    try {
-      setEncerrando(true);
-      await dbOps.encerrarChamadaRpc(activeChamada.id);
-      onExit();
-      onOpenModalNovaAula();
-    } catch (err: any) {
-      toast('error', 'Erro ao Encerrar', err.message || 'Erro ao encerrar a chamada.');
-    } finally {
-      setEncerrando(false);
-    }
+  const handleEncerrarSuccess = () => {
+    onExit();
+    onOpenModalNovaAula();
   };
+
 
   const handleFullscreen = () => {
     const elem = document.documentElement;
@@ -274,6 +259,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
               atestados={atestados}
               turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === activeChamada.turma_id)}
               onRefresh={() => {}}
+              onEncerrarSuccess={handleEncerrarSuccess}
             />
           )}
         </div>

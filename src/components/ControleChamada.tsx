@@ -14,9 +14,10 @@ interface Props {
   atestados: Atestado[];
   turmaAlunos: { aluno_id: string }[];
   onRefresh: () => void;
+  onEncerrarSuccess?: () => void;
 }
 
-export const ControleChamada: React.FC<Props> = ({ chamada, professor, presencas, alunos, atestados, turmaAlunos, onRefresh }) => {
+export const ControleChamada: React.FC<Props> = ({ chamada, professor, presencas, alunos, atestados, turmaAlunos, onRefresh, onEncerrarSuccess }) => {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const { confirmar } = useConfirm();
@@ -71,6 +72,9 @@ export const ControleChamada: React.FC<Props> = ({ chamada, professor, presencas
       if (error) throw error;
       toast('success', 'Chamada encerrada', `Resumo: 1a:${data.presentes_1a}/${data.faltas_1a}, 2a:${data.presentes_2a}/${data.faltas_2a}.`);
       onRefresh();
+      if (onEncerrarSuccess) {
+        onEncerrarSuccess();
+      }
     } catch (err: any) {
       toast('error', 'Erro', err.message);
     } finally {
