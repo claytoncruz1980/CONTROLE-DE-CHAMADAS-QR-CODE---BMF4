@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { isSupabaseConfigured, missingSupabaseVars, supabase } from './lib/supabase';
 import { ErrorScreen } from './components/ErrorScreen';
 import { InitialSetup } from './components/InitialSetup';
@@ -8,7 +8,7 @@ import { BottomNav, TabType } from './components/BottomNav';
 import { ModalAbrirAula } from './components/ModalAbrirAula';
 import { ModalAjuda } from './components/ModalAjuda';
 import { ModalMeuPerfil } from './components/ModalMeuPerfil';
-import { ToastProvider } from './components/ToastProvider';
+import { ToastProvider, useToast } from './components/ToastProvider';
 import { ConfirmProvider } from './components/ConfirmProvider';
 
 import { VisaoGeralPage } from './pages/VisaoGeralPage';
@@ -20,6 +20,7 @@ import { DocentesPage } from './pages/DocentesPage';
 import { AjustesPage } from './pages/AjustesPage';
 import { PublicTelaoPage } from './pages/PublicTelaoPage';
 import { StudentCheckinPage } from './pages/StudentCheckinPage';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
 
 import {
   useProfessores, useTurmas, useDisciplinas, useAlunos,
@@ -272,6 +273,7 @@ interface PainelProps {
 }
 
 function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<TabType>('visao_geral');
   const [soundEnabled, setSoundEnabled] = useState(() => {
     const saved = localStorage.getItem('bmf4_sound_enabled');
@@ -326,12 +328,11 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const currentProfessor: Professor =
     professores.find(p => p.id === professorLogado.id) || professorLogado;
 
-  // Acesso removido ou desativado enquanto o app está aberto
+  // Acesso desativado enquanto o app está aberto (apenas se a lista já carregou e o registro do usuário estiver explicitamente inativo)
   useEffect(() => {
-    if (professoresLoading) return;
+    if (professoresLoading || professores.length === 0) return;
     const me = professores.find(p => p.id === professorLogado.id);
-    if (!me || !me.ativo) {
-      alert('Seu acesso foi removido ou desativado.');
+    if (me && !me.ativo) {
       onLogout();
     }
   }, [professores, professoresLoading, professorLogado.id, onLogout]);
@@ -515,7 +516,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
           currentProfessor={currentProfessor}
           onClose={() => setModalPerfilOpen(false)}
           onSuccess={() => {
-            alert('Perfil atualizado com sucesso! Por favor, faça login novamente para aplicar as alterações.');
+            toast('success', 'Perfil Atualizado', 'Por favor, faça login novamente para aplicar as alterações.');
             onLogout();
           }}
           notify={() => {}}
@@ -527,116 +528,130 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
 
         <main className="flex-1 p-2 sm:p-4 lg:p-6 overflow-y-auto w-full">
           {activeTab === 'visao_geral' && (
-            <VisaoGeralPage
-              turmas={turmas}
-              selectedTurmaId={selectedTurmaId}
-              alunos={alunos}
-              turmaAlunos={turmaAlunos}
-              chamadas={chamadas}
-              presencas={presencas}
-              notas={notas}
-              atividades={atividades}
-              onSelectTab={setActiveTab}
-              onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
-            />
+            <PageErrorBoundary pageName="Visão Geral">
+              <VisaoGeralPage
+                turmas={turmas}
+                selectedTurmaId={selectedTurmaId}
+                alunos={alunos}
+                turmaAlunos={turmaAlunos}
+                chamadas={chamadas}
+                presencas={presencas}
+                notas={notas}
+                atividades={atividades}
+                onSelectTab={setActiveTab}
+                onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
+              />
+            </PageErrorBoundary>
           )}
 
           {activeTab === 'chamada' && (
-            <ChamadaPage
-              turmas={turmas}
-              selectedTurmaId={selectedTurmaId}
-              disciplinas={disciplinas}
-              professores={professores}
-              atividades={atividades}
-              alunos={alunos}
-              turmaAlunos={turmaAlunos}
-              presencas={presencas}
-              atestados={atestados}
-              chamadas={chamadas}
-              currentProfessor={currentProfessor}
-              onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
-              onNavigateToTelao={(cId) => {
-                setTelaoChamadaId(cId);
-                setActiveTab('telao');
-              }}
-              soundEnabled={soundEnabled}
-            />
+            <PageErrorBoundary pageName="Chamada">
+              <ChamadaPage
+                turmas={turmas}
+                selectedTurmaId={selectedTurmaId}
+                disciplinas={disciplinas}
+                professores={professores}
+                atividades={atividades}
+                alunos={alunos}
+                turmaAlunos={turmaAlunos}
+                presencas={presencas}
+                atestados={atestados}
+                chamadas={chamadas}
+                currentProfessor={currentProfessor}
+                onOpenModalNovaAula={() => setModalAbrirAulaOpen(true)}
+                onNavigateToTelao={(cId) => {
+                  setTelaoChamadaId(cId);
+                  setActiveTab('telao');
+                }}
+                soundEnabled={soundEnabled}
+              />
+            </PageErrorBoundary>
           )}
 
           {activeTab === 'notas' && (
-            <NotasPage
-              turmas={turmas}
-              selectedTurmaId={selectedTurmaId}
-              disciplinas={disciplinas}
-              atividades={atividades}
-              alunos={alunos}
-              turmaAlunos={turmaAlunos}
-              notas={notas}
-            />
+            <PageErrorBoundary pageName="Notas">
+              <NotasPage
+                turmas={turmas}
+                selectedTurmaId={selectedTurmaId}
+                disciplinas={disciplinas}
+                atividades={atividades}
+                alunos={alunos}
+                turmaAlunos={turmaAlunos}
+                notas={notas}
+              />
+            </PageErrorBoundary>
           )}
 
           {activeTab === 'relatorios' && (
-            <RelatoriosPage
-              turmas={turmas}
-              selectedTurmaId={selectedTurmaId}
-              disciplinas={disciplinas}
-              alunos={alunos}
-              turmaAlunos={turmaAlunos}
-              presencas={presencas}
-              chamadas={chamadas}
-              notas={notas}
-              atividades={atividades}
-              professores={professores}
-              currentProfessor={currentProfessor}
-            />
+            <PageErrorBoundary pageName="Relatórios">
+              <RelatoriosPage
+                turmas={turmas}
+                selectedTurmaId={selectedTurmaId}
+                disciplinas={disciplinas}
+                alunos={alunos}
+                turmaAlunos={turmaAlunos}
+                presencas={presencas}
+                chamadas={chamadas}
+                notas={notas}
+                atividades={atividades}
+                professores={professores}
+                currentProfessor={currentProfessor}
+              />
+            </PageErrorBoundary>
           )}
 
           {activeTab === 'telao' && (
-            <TelaoPage
-              chamadaId={telaoChamadaId}
-              turmas={turmas}
-              disciplinas={disciplinas}
-              alunos={alunos}
-              turmaAlunos={turmaAlunos}
-              presencas={presencas}
-              atestados={atestados}
-              chamadas={chamadas}
-              currentProfessor={currentProfessor}
-              onExit={() => setActiveTab('chamada')}
-              soundEnabled={soundEnabled}
-              onToggleSound={handleToggleSound}
-              onSelectChamadaId={(cId) => setTelaoChamadaId(cId)}
-            />
+            <PageErrorBoundary pageName="Telão QR">
+              <TelaoPage
+                chamadaId={telaoChamadaId}
+                turmas={turmas}
+                disciplinas={disciplinas}
+                alunos={alunos}
+                turmaAlunos={turmaAlunos}
+                presencas={presencas}
+                atestados={atestados}
+                chamadas={chamadas}
+                currentProfessor={currentProfessor}
+                onExit={() => setActiveTab('chamada')}
+                soundEnabled={soundEnabled}
+                onToggleSound={handleToggleSound}
+                onSelectChamadaId={(cId) => setTelaoChamadaId(cId)}
+              />
+            </PageErrorBoundary>
           )}
 
           {activeTab === 'docentes' && (
-            <DocentesPage
-              professores={professores}
-              alunos={alunos}
-              turmas={turmas}
-              disciplinas={disciplinas}
-              vinculos={vinculos}
-              turmaAlunos={turmaAlunos}
-              atestados={atestados}
-              presencas={presencas}
-              chamadas={chamadas}
-              currentProfessor={currentProfessor}
-              selectedTurmaId={selectedTurmaId}
-              onSelectTurma={handleSelectTurma}
-            />
+            <PageErrorBoundary pageName="Docentes">
+              <DocentesPage
+                professores={professores}
+                alunos={alunos}
+                turmas={turmas}
+                disciplinas={disciplinas}
+                vinculos={vinculos}
+                turmaAlunos={turmaAlunos}
+                atestados={atestados}
+                presencas={presencas}
+                chamadas={chamadas}
+                currentProfessor={currentProfessor}
+                selectedTurmaId={selectedTurmaId}
+                onSelectTurma={handleSelectTurma}
+              />
+            </PageErrorBoundary>
           )}
 
           {activeTab === 'ajustes' && (
-            <AjustesPage
-              turmas={turmas}
-              selectedTurmaId={selectedTurmaId}
-              disciplinas={disciplinas}
-              professores={professores}
-              atividades={atividades}
-              soundEnabled={soundEnabled}
-              onToggleSound={() => setSoundEnabled(!soundEnabled)}
-              currentProfessor={currentProfessor}
-            />
+            <PageErrorBoundary pageName="Ajustes">
+              <AjustesPage
+                turmas={turmas}
+                selectedTurmaId={selectedTurmaId}
+                disciplinas={disciplinas}
+                professores={professores}
+                atividades={atividades}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled(!soundEnabled)}
+                currentProfessor={currentProfessor}
+              />
+            </PageErrorBoundary>
           )}
         </main>
       </div>

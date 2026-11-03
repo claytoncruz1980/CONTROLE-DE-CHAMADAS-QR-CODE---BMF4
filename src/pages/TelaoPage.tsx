@@ -7,6 +7,8 @@ import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { LerRaPanel } from '../components/LerRaPanel';
 import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
+import { useConfirm } from '../components/ConfirmProvider';
+import { useToast } from '../components/ToastProvider';
 
 interface TelaoPageProps {
   chamadaId?: string;
@@ -102,21 +104,33 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   };
 
   const handleEmailLink = () => {
-    const subject = encodeURIComponent(`Link Telão BMF4 - ${discObj?.nome || 'Aula'}`);
-    const body = encodeURIComponent(`Acesse o link do telão público para registrar presença:\n\n${publicLink}`);
-    window.open(`mailto:?subject=${subject}&body=${body}`);
+    try {
+      const subject = encodeURIComponent(`Link Telão BMF4 - ${discObj?.nome || 'Aula'}`);
+      const body = encodeURIComponent(`Acesse o link do telão público para registrar presença:\n\n${publicLink}`);
+      window.location.href = `mailto:?subject=${subject}&body=${body}`;
+    } catch (e) {
+      console.warn('Erro ao abrir mailto:', e);
+    }
   };
 
+  const { confirmar } = useConfirm();
+  const { toast } = useToast();
   const [encerrando, setEncerrando] = useState(false);
   const handleEncerrar = async () => {
     if (!activeChamada) return;
-    if (!window.confirm('Encerrar esta chamada? Alunos sem registro ficam com falta (ou justificada, se houver atestado aprovado).')) return;
+    const ok = await confirmar({
+      titulo: 'Encerrar Chamada?',
+      mensagem: 'Alunos sem registro ficam com falta (ou justificada, se houver atestado aprovado).',
+      confirmarTexto: 'Encerrar',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       setEncerrando(true);
       await dbOps.encerrarChamadaRpc(activeChamada.id);
       onExit();
     } catch (err: any) {
-      alert(err.message || 'Erro ao encerrar a chamada.');
+      toast('error', 'Erro ao Encerrar', err.message || 'Erro ao encerrar a chamada.');
     } finally {
       setEncerrando(false);
     }
@@ -317,7 +331,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
         <LerRaPanel
             chamada={activeChamada}
             periodo={periodo}
-            professorLogado={{} as any}
+            professorLogado={currentProfessor}
             soundEnabled={soundEnabled}
             onClose={() => setShowRaScanner(false)}
             onRefresh={() => {}}

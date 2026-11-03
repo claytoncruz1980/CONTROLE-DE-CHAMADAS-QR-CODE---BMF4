@@ -102,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="appearance-none bg-transparent text-white text-xs font-bold pl-0.5 pr-5 py-0 focus:outline-none cursor-pointer w-full truncate"
                 >
                   {turmas.length === 0 && <option value="">Nenhuma</option>}
-                  {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
+                  {turmas.slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || '')).map(t => (
                     <option key={t.id} value={t.id} className="bg-[#0F1B33] text-white">
                       {t.nome}
                     </option>
@@ -226,7 +226,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="appearance-none bg-transparent text-white text-[11px] font-semibold pl-1 pr-5 py-0 focus:outline-none cursor-pointer w-full lg:text-sm lg:font-semibold"
                 >
                   {turmas.length === 0 && <option value="">Nenhuma</option>}
-                  {turmas.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(t => (
+                  {turmas.slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || '')).map(t => (
                     <option key={t.id} value={t.id} className="bg-[#0F1B33] text-white">
                       {t.nome} ({t.semestre})
                     </option>

@@ -6,6 +6,7 @@ import { AlunoImport } from '../../lib/importAlunos';
 import { ImportadorAlunos } from './ImportadorAlunos';
 import { ImportarAlunosModal } from './ImportarAlunosModal';
 import { btnDanger, btnGhost, btnPrimary, ErroBox, iconBtn, iconBtnDanger, inputCls, labelCls, Modal, Notify, Vazio } from './ui';
+import { useConfirm } from '../ConfirmProvider';
 
 interface Props {
   turmas: Turma[];
@@ -31,6 +32,7 @@ function semestreAtual(): string {
 export const TurmasTab: React.FC<Props> = ({
   turmas, disciplinas, vinculos, turmaAlunos, chamadas, selectedTurmaId, currentProfessor, isAdmin, notify, onSelectTurma,
 }) => {
+  const { confirmar } = useConfirm();
   const [busca, setBusca] = useState('');
   const [ordem, setOrdem] = useState<'az' | 'za' | 'recentes'>('az');
   const [formTurma, setFormTurma] = useState<FormTurma | null>(null);
@@ -124,14 +126,18 @@ export const TurmasTab: React.FC<Props> = ({
   const excluirTurma = async (t: Turma) => {
     const nAlunos = turmaAlunos.filter(ta => ta.turma_id === t.id).length;
     const nChamadas = chamadas.filter(c => c.turma_id === t.id).length;
-    const aviso = `Excluir a turma ${t.nome}?\n\nIsso apaga ${nChamadas} chamada(s) com todas as presenças, as atividades e notas da turma e os vínculos de ${nAlunos} aluno(s).\nOs cadastros dos alunos continuam no sistema.\n\nNão dá para desfazer.`;
-    if (nAlunos > 0 || nChamadas > 0) {
-      const digitado = window.prompt(`${aviso}\n\nDigite o nome da turma para confirmar:`);
-      if (digitado === null) return;
-      if (digitado.trim() !== t.nome) return notify('Nome da turma incorreto. Nada foi excluído.', 'erro');
-    } else if (!window.confirm(`Excluir a turma ${t.nome}?`)) {
-      return;
-    }
+    const msg = nAlunos > 0 || nChamadas > 0
+      ? `Isso apaga ${nChamadas} chamada(s) com todas as presenças, as atividades e notas da turma e os vínculos de ${nAlunos} aluno(s). Os cadastros dos alunos continuam no sistema. Não dá para desfazer.`
+      : `Deseja realmente excluir a turma ${t.nome}?`;
+
+    const ok = await confirmar({
+      titulo: `Excluir Turma ${t.nome}?`,
+      mensagem: msg,
+      confirmarTexto: 'Excluir Turma',
+      tom: 'perigo',
+    });
+    if (!ok) return;
+
     try {
       await dbOps.excluirTurma(t.id);
       notify(`Turma ${t.nome} excluída.`);
@@ -165,8 +171,18 @@ export const TurmasTab: React.FC<Props> = ({
 
   const excluirDisciplina = async (d: Disciplina) => {
     const nChamadas = chamadas.filter(c => c.disciplina_id === d.id).length;
-    const msg = `Excluir a disciplina ${d.nome}?` + (nChamadas > 0 ? `\n\nAtenção: ${nChamadas} chamada(s) dessa disciplina, com as presenças e as atividades dela, serão apagadas.` : '');
-    if (!window.confirm(msg)) return;
+    const msg = nChamadas > 0
+      ? `Atenção: ${nChamadas} chamada(s) dessa disciplina, com as presenças e as atividades dela, serão apagadas.`
+      : `Deseja realmente excluir a disciplina ${d.nome}?`;
+
+    const ok = await confirmar({
+      titulo: `Excluir Disciplina ${d.nome}?`,
+      mensagem: msg,
+      confirmarTexto: 'Excluir Disciplina',
+      tom: 'perigo',
+    });
+    if (!ok) return;
+
     try {
       await dbOps.excluirDisciplina(d.id);
       notify(`Disciplina ${d.nome} excluída.`);

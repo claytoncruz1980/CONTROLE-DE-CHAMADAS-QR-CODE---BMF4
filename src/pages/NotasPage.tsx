@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Turma, Disciplina, Atividade, Aluno, Nota } from '../types/db';
 import { dbOps } from '../data/repository';
 import { FileText, Plus, Trash2, Edit, Check, AlertCircle } from 'lucide-react';
+import { useConfirm } from '../components/ConfirmProvider';
 
 interface NotasPageProps {
   turmas: Turma[];
@@ -21,6 +22,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
   turmaAlunos,
   notas,
 }) => {
+  const { confirmar } = useConfirm();
   const [selectedDiscId, setSelectedDiscId] = useState(disciplinas[0]?.id || '');
   const [showNovaAtivModal, setShowNovaAtivModal] = useState(false);
   const [editAtivId, setEditAtivId] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos
     .filter(a => alunoIdsInTurma.has(a.id))
-    .sort((a, b) => a.nome.localeCompare(b.nome));
+    .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
 
   const handleSalvarAtividade = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +80,13 @@ export const NotasPage: React.FC<NotasPageProps> = ({
   };
 
   const handleExcluirAtividade = async (id: string) => {
-    if (!window.confirm('Excluir esta atividade removerá permanentemente todas as notas associadas.')) return;
+    const ok = await confirmar({
+      titulo: 'Excluir Atividade?',
+      mensagem: 'Excluir esta atividade removerá permanentemente todas as notas associadas.',
+      confirmarTexto: 'Excluir Atividade',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       await dbOps.excluirAtividade(id);
     } catch (err: any) {

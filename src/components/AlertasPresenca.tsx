@@ -21,7 +21,7 @@ export const AlertasPresenca: React.FC<Props> = ({ chamadaId }) => {
 
   useEffect(() => {
     const channel = supabase.channel('realtime:presenca_alertas')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'presenca_alertas', filter: `chamada_id=eq.${chamadaId}` }, payload => {
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'presenca_alertas', filter: `chamada_id=eq.${chamadaId}` }, (payload: any) => {
             setAlertas(prev => [...prev, payload.new as Alerta]);
             toast('info', 'Novo Alerta', `Tentativa com RA ${payload.new.ra}`);
         })
@@ -29,7 +29,7 @@ export const AlertasPresenca: React.FC<Props> = ({ chamadaId }) => {
     
     // Buscar pendentes
     supabase.from('presenca_alertas').select('*').eq('chamada_id', chamadaId).eq('resolvido', false)
-        .then(({ data }) => setAlertas(data || []));
+        .then(({ data }: { data: any }) => setAlertas(data || []));
 
     return () => { supabase.removeChannel(channel); };
   }, [chamadaId, toast]);

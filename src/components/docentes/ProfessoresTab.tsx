@@ -3,6 +3,7 @@ import { Crown, Edit, Eye, EyeOff, KeyRound, Mail, Plus, Search, ShieldCheck, Tr
 import { Professor } from '../../types/db';
 import { chamarApiAdmin, gerarPin } from '../../lib/adminApi';
 import { btnGhost, btnPrimary, ErroBox, iconBtn, iconBtnDanger, iniciais, inputCls, labelCls, Modal, Notify, Vazio } from './ui';
+import { useConfirm } from '../ConfirmProvider';
 
 interface Props {
   professores: Professor[];
@@ -22,6 +23,7 @@ type Form = {
 const FORM_VAZIO: Form = { id: null, nome: '', email: '', papel: 'professor', ativo: true, pin: '' };
 
 export const ProfessoresTab: React.FC<Props> = ({ professores, currentProfessor, notify }) => {
+  const { confirmar } = useConfirm();
   const isAdmin = currentProfessor?.papel === 'admin';
   const [busca, setBusca] = useState('');
   const [form, setForm] = useState<Form | null>(null);
@@ -109,7 +111,13 @@ export const ProfessoresTab: React.FC<Props> = ({ professores, currentProfessor,
   };
 
   const excluir = async (p: Professor) => {
-    if (!window.confirm(`Excluir ${p.nome}? O acesso será removido. As chamadas abertas por esse professor continuam salvas.`)) return;
+    const ok = await confirmar({
+      titulo: `Excluir Docente?`,
+      mensagem: `Excluir ${p.nome}? O acesso será removido. As chamadas abertas por esse professor continuam salvas.`,
+      confirmarTexto: 'Excluir Docente',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       await chamarApiAdmin('excluir', { id: p.id });
       notify(`${p.nome} foi excluído.`);

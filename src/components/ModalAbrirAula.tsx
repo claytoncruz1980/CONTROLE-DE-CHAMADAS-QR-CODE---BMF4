@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula, Chamada } from '../types/db';
 import { dbOps } from '../data/repository';
-import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock } from 'lucide-react';
+import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock, AlertCircle } from 'lucide-react';
 import { CampoListaFlutuante } from './CampoListaFlutuante';
 
 function dataHoje(): string {
@@ -113,6 +113,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       : localDisciplinas
     ).slice().sort((a: Disciplina, b: Disciplina) => a.nome.localeCompare(b.nome));
   }, [localDisciplinas, turmaId, vinculos, disciplinaId]);
+
+  const chamadaAbertaNestaTurma = useMemo(() => {
+    return (chamadas || []).find(c => c.turma_id === turmaId && c.status === 'aberta');
+  }, [chamadas, turmaId]);
 
   if (!isOpen) return null;
 
@@ -250,6 +254,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError('Selecione uma atividade prática ou cadastre em Ajustes.');
       return;
     }
+    if (chamadaAbertaNestaTurma) {
+      setError(`Esta turma já possui a chamada "${chamadaAbertaNestaTurma.titulo || 'Aula'}" aberta no momento. Encerre-a antes de iniciar uma nova aula.`);
+      return;
+    }
 
     try {
       setLoading(true);
@@ -304,6 +312,30 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} id="formAbrirAula" className="p-6 space-y-6 overflow-y-auto flex-1">
+          {chamadaAbertaNestaTurma && (
+            <div className="bg-amber-500/15 border-2 border-amber-400/50 p-4 rounded-2xl space-y-2.5">
+              <div className="flex items-center gap-2 text-amber-300 font-bold text-xs uppercase tracking-wider">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>Aula já aberta nesta turma</span>
+              </div>
+              <p className="text-xs text-[#E6EDF7] leading-relaxed">
+                A turma selecionada já possui a chamada <b>"{chamadaAbertaNestaTurma.titulo || 'Aula'}"</b> aberta. Cada turma só pode ter uma chamada aberta por vez.
+              </p>
+              <div className="flex items-center gap-2 pt-1 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onContinuarChamada(chamadaAbertaNestaTurma.id);
+                    onClose();
+                  }}
+                  className="py-2 px-3.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs flex items-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
+                >
+                  <Tv className="w-3.5 h-3.5" /> Projetar no Telão
+                </button>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs">
               {error}

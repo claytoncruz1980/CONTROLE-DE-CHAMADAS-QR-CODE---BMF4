@@ -3,6 +3,7 @@ import { Check, FileText, Paperclip, Plus, Search, Trash2, X } from 'lucide-reac
 import { Aluno, Atestado, Chamada, Professor, TurmaAluno } from '../../types/db';
 import { dbOps } from '../../data/repository';
 import { btnGhost, btnPrimary, ErroBox, iconBtn, iconBtnDanger, inputCls, labelCls, Modal, Notify, Vazio } from './ui';
+import { useConfirm } from '../ConfirmProvider';
 
 interface Props {
   atestados: Atestado[];
@@ -21,6 +22,7 @@ const fmtData = (d?: string) => (d ? d.split('-').reverse().join('/') : '—');
 const TIPOS = ['application/pdf', 'image/jpeg', 'image/png'];
 
 export const AtestadosTab: React.FC<Props> = ({ atestados, alunos, turmaAlunos, chamadas, selectedTurmaId, currentProfessor, notify }) => {
+  const { confirmar } = useConfirm();
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [modal, setModal] = useState(false);
@@ -99,7 +101,15 @@ export const AtestadosTab: React.FC<Props> = ({ atestados, alunos, turmaAlunos, 
           .filter(c => turmasDoAluno.has(c.turma_id) && c.status === 'encerrada' && (!at.data_inicio || c.data_aula >= at.data_inicio) && (!at.data_fim || c.data_aula <= at.data_fim))
           .map(c => c.id);
         const nome = alunoPorId.get(at.aluno_id)?.nome || 'o aluno';
-        if (ids.length > 0 && !window.confirm(`Aprovar o atestado de ${nome}? As faltas dele nas aulas encerradas de ${fmtData(at.data_inicio)} a ${fmtData(at.data_fim)} viram "justificada".`)) return;
+        if (ids.length > 0) {
+          const ok = await confirmar({
+            titulo: 'Aprovar Atestado?',
+            mensagem: `Aprovar o atestado de ${nome}? As faltas dele nas aulas encerradas de ${fmtData(at.data_inicio)} a ${fmtData(at.data_fim)} viram "justificada".`,
+            confirmarTexto: 'Aprovar Atestado',
+            tom: 'aviso',
+          });
+          if (!ok) return;
+        }
         await dbOps.atualizarAtestado(at.id, { status, analisado_por: currentProfessor?.id });
         const n = ids.length > 0 ? await dbOps.justificarFaltasAluno(at.aluno_id, ids) : 0;
         notify(`Atestado aprovado.${n > 0 ? ` ${n} falta(s) justificada(s).` : ''}`);
@@ -113,7 +123,13 @@ export const AtestadosTab: React.FC<Props> = ({ atestados, alunos, turmaAlunos, 
   };
 
   const excluir = async (at: Atestado) => {
-    if (!window.confirm('Excluir este atestado? As faltas que já foram justificadas por ele continuam justificadas.')) return;
+    const ok = await confirmar({
+      titulo: 'Excluir Atestado?',
+      mensagem: 'Excluir este atestado? As faltas que já foram justificadas por ele continuam justificadas.',
+      confirmarTexto: 'Excluir Atestado',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       await dbOps.excluirAtestado(at.id);
       notify('Atestado excluído.');

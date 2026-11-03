@@ -202,9 +202,13 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
     fetchContador();
   }, [chamada.id, chamada.turma_id, periodo, leituras]);
 
-  // Captura global de teclado (Leitor USB/Bluetooth)
+  // Captura global de teclado (Leitor USB/Bluetooth externo)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
       if (e.key === 'Enter') {
         if (bufferRef.current.length > 0) {
           registrar(bufferRef.current);
@@ -391,6 +395,7 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
           <input
             ref={inputRef}
             type="text"
+            autoFocus
             value={ra}
             onChange={(e) => setRa(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && registrar(ra)}

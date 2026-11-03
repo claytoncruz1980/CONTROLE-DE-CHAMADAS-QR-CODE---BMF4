@@ -5,6 +5,7 @@ import { Aluno, Chamada, Presenca, Turma, TurmaAluno } from '../../types/db';
 import { dbOps } from '../../data/repository';
 import { ImportarAlunosModal } from './ImportarAlunosModal';
 import { btnDanger, btnGhost, btnPrimary, ErroBox, escapeHtml, iconBtn, iconBtnDanger, inputCls, labelCls, Modal, Notify, Vazio } from './ui';
+import { useConfirm } from '../ConfirmProvider';
 
 interface Props {
   alunos: Aluno[];
@@ -26,6 +27,7 @@ const CURSOS = ['Medicina', 'Odontologia', 'Enfermagem', 'Biomedicina', 'Outro']
 export const AlunosTab: React.FC<Props> = ({
   alunos, turmas, turmaAlunos, presencas, chamadas, selectedTurmaId, isAdmin, notify, onSelectTurma, onIrParaTurmas,
 }) => {
+  const { confirmar } = useConfirm();
   const [busca, setBusca] = useState('');
   const [soAlerta, setSoAlerta] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -131,7 +133,13 @@ export const AlunosTab: React.FC<Props> = ({
   // ---------- Remover / excluir ----------
   const removerDaTurma = async (ids: string[]) => {
     if (!turma || ids.length === 0) return;
-    if (!window.confirm(`Remover ${ids.length} aluno(s) da turma ${turma.nome}? O cadastro e o histórico deles continuam salvos.`)) return;
+    const ok = await confirmar({
+      titulo: 'Remover Alunos da Turma?',
+      mensagem: `Remover ${ids.length} aluno(s) da turma ${turma.nome}? O cadastro e o histórico deles continuam salvos.`,
+      confirmarTexto: 'Remover da Turma',
+      tom: 'aviso',
+    });
+    if (!ok) return;
     try {
       await dbOps.desvincularAlunosLote(turma.id, ids);
       setSelecionados(new Set());
@@ -143,7 +151,13 @@ export const AlunosTab: React.FC<Props> = ({
 
   const excluirCadastros = async (ids: string[]) => {
     if (ids.length === 0) return;
-    if (!window.confirm(`EXCLUIR ${ids.length} aluno(s) do sistema? Isso apaga o cadastro, as presenças, as notas e os atestados deles em TODAS as turmas. Não dá para desfazer.`)) return;
+    const ok = await confirmar({
+      titulo: 'Excluir Alunos do Sistema?',
+      mensagem: `EXCLUIR permanentemente ${ids.length} aluno(s) do sistema? Isso apaga o cadastro, as presenças, as notas e os atestados deles em TODAS as turmas. Não dá para desfazer.`,
+      confirmarTexto: 'Excluir Permanentemente',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       await dbOps.excluirAlunosLote(ids);
       setSelecionados(new Set());
@@ -155,9 +169,13 @@ export const AlunosTab: React.FC<Props> = ({
 
   const limparTurma = async () => {
     if (!turma || stats.length === 0) return;
-    const digitado = window.prompt(`Remover TODOS os ${stats.length} alunos da turma ${turma.nome}? (Os cadastros continuam salvos.)\nDigite o nome da turma para confirmar:`);
-    if (digitado === null) return;
-    if (digitado.trim() !== turma.nome) return notify('Nome da turma incorreto. Nada foi alterado.', 'erro');
+    const ok = await confirmar({
+      titulo: `Limpar Turma ${turma.nome}?`,
+      mensagem: `Remover TODOS os ${stats.length} alunos da turma ${turma.nome}? Os cadastros individuais continuarão salvos no sistema.`,
+      confirmarTexto: 'Limpar Todos os Alunos',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       await dbOps.limparTurmaAlunos(turma.id);
       setSelecionados(new Set());

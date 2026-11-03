@@ -6,6 +6,7 @@ import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { LerRaPanel } from '../components/LerRaPanel';
 import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
+import { useConfirm } from '../components/ConfirmProvider';
 
 interface ChamadaPageProps {
   turmas: Turma[];
@@ -38,6 +39,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   onNavigateToTelao,
   soundEnabled,
 }) => {
+  const { confirmar } = useConfirm();
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRaScanner, setShowRaScanner] = useState(false);
@@ -58,11 +60,11 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos
     .filter(a => alunoIdsInTurma.has(a.id))
-    .sort((a, b) => a.nome.localeCompare(b.nome));
+    .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
 
   const filteredAlunos = turmaAlunosList.filter(a =>
-    a.nome.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    a.ra.toLowerCase().includes(searchQuery.toLowerCase())
+    (a.nome || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (a.ra || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const disciplinaObj = disciplinas.find(d => d.id === activeChamada?.disciplina_id);
@@ -154,7 +156,13 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const handleZerar = async () => {
     if (!activeChamada || !isAberta) return;
     const qual = periodo === 'integral' ? 'das duas aulas' : periodo === '1a' ? 'da 1ª aula' : 'da 2ª aula';
-    if (!window.confirm(`Apagar todos os registros ${qual} desta chamada? Isso volta todos os alunos para "pendente".`)) return;
+    const ok = await confirmar({
+      titulo: 'Zerar Registros?',
+      mensagem: `Apagar todos os registros ${qual} desta chamada? Isso volta todos os alunos para "pendente".`,
+      confirmarTexto: 'Zerar Registros',
+      tom: 'aviso',
+    });
+    if (!ok) return;
     try {
       setActionError(null);
       await dbOps.apagarPresencasPeriodo(activeChamada.id, periodo);
@@ -166,7 +174,13 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
   const handleEncerrarChamada = async () => {
     if (!activeChamada) return;
-    if (!window.confirm('Deseja realmente encerrar esta chamada? Alunos sem registro receberão falta (ou justificada se houver atestado).')) return;
+    const ok = await confirmar({
+      titulo: 'Encerrar Chamada?',
+      mensagem: 'Deseja realmente encerrar esta chamada? Alunos sem registro receberão falta (ou justificada se houver atestado).',
+      confirmarTexto: 'Encerrar Chamada',
+      tom: 'perigo',
+    });
+    if (!ok) return;
     try {
       setActionError(null);
       await dbOps.encerrarChamadaRpc(activeChamada.id);

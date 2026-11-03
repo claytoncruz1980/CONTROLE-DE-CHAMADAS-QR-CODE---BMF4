@@ -4,6 +4,7 @@ import { dbOps } from '../../data/repository';
 import { AlunoImport } from '../../lib/importAlunos';
 import { ImportadorAlunos } from './ImportadorAlunos';
 import { btnGhost, btnPrimary, ErroBox, inputCls, labelCls, Modal, Notify } from './ui';
+import { useConfirm } from '../ConfirmProvider';
 
 interface Props {
   turmas: Turma[];
@@ -14,17 +15,26 @@ interface Props {
 }
 
 export const ImportarAlunosModal: React.FC<Props> = ({ turmas, turmaInicialId, notify, onClose, onImportado }) => {
+  const { confirmar: confirmarModal } = useConfirm();
   const [turmaId, setTurmaId] = useState(turmaInicialId || turmas[0]?.id || '');
   const [rows, setRows] = useState<AlunoImport[]>([]);
   const [substituir, setSubstituir] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  const confirmar = async () => {
+  const executarImportacao = async () => {
     if (!turmaId) return setErro('Escolha a turma de destino.');
     if (rows.length === 0) return setErro('A lista está vazia.');
     const destino = turmas.find(t => t.id === turmaId);
-    if (substituir && !window.confirm(`Substituir: os alunos da turma ${destino?.nome} que NÃO estão na lista serão removidos da turma. Continuar?`)) return;
+    if (substituir) {
+      const ok = await confirmarModal({
+        titulo: 'Substituir Alunos da Turma?',
+        mensagem: `Substituir: os alunos da turma ${destino?.nome} que NÃO estão na lista serão removidos da turma. Continuar?`,
+        confirmarTexto: 'Substituir Alunos',
+        tom: 'aviso',
+      });
+      if (!ok) return;
+    }
     try {
       setSalvando(true);
       setErro(null);
@@ -51,7 +61,7 @@ export const ImportarAlunosModal: React.FC<Props> = ({ turmas, turmaInicialId, n
       footer={
         <>
           <button type="button" className={`${btnGhost} flex-1`} onClick={onClose}>Cancelar</button>
-          <button type="button" className={`${btnPrimary} flex-1`} onClick={confirmar} disabled={salvando || rows.length === 0}>
+          <button type="button" className={`${btnPrimary} flex-1`} onClick={executarImportacao} disabled={salvando || rows.length === 0}>
             {salvando ? 'Importando...' : `Confirmar e Importar (${rows.length} alunos)`}
           </button>
         </>
