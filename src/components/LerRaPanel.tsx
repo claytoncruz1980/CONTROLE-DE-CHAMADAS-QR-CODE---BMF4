@@ -246,7 +246,11 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
     startCamera();
 
     return () => {
-      scanner.stop().catch(() => {});
+      try {
+        if (scanner && (scanner as any).isScanning) {
+          scanner.stop().catch(() => {});
+        }
+      } catch (e) {}
     };
   }, [registrar, chamada.status]);
 
@@ -297,10 +301,10 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
         </div>
       )}
 
-      {/* Banner de Feedback em Destaque (Ultra Legível no Celular) */}
+      {/* Banner de Feedback em Destaque (Ultra Legível no Celular - Sticky Top) */}
       {ultimoFeedback && (
         <div
-          className={`p-4 rounded-2xl border-2 shadow-2xl flex items-start gap-3.5 transition-all ${
+          className={`sticky top-2 z-50 p-4 rounded-2xl border-2 shadow-2xl flex items-start gap-3.5 transition-all animate-bounce ${
             ultimoFeedback.tipo === 'ok'
               ? 'bg-[#05291d] border-emerald-400 text-white'
               : ultimoFeedback.tipo === 'ja_presente'

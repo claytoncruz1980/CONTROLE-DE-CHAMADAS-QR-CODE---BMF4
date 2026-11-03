@@ -453,6 +453,20 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     XLSX.writeFile(wb, `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.xlsx`);
   };
 
+  const exportCSVOriginal = () => {
+    const wsData = studentStats.map(s => ({
+      RA: s.aluno.ra,
+      Nome: s.aluno.nome,
+      'Presencas/Justificadas': s.presentes,
+      Faltas: s.faltas,
+      'Frequencia (%)': Number(s.frequencia.toFixed(1)),
+    }));
+    const ws = XLSX.utils.json_to_sheet(wsData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Frequencia');
+    XLSX.writeFile(wb, `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.csv`, { bookType: 'csv' });
+  };
+
   const limparFiltrosChamadas = () => {
     setFiltroDia('');
     setFiltroTurmaId('todas');
@@ -1019,6 +1033,14 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>Exportar Excel</span>
+              </button>
+
+              <button
+                onClick={exportCSVOriginal}
+                className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-emerald-400 font-bold text-xs hover:bg-white/10 transition-colors flex items-center gap-2"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Exportar CSV</span>
               </button>
             </div>
           </div>

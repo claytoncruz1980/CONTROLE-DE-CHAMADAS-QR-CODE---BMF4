@@ -21,6 +21,7 @@ import { AjustesPage } from './pages/AjustesPage';
 import { PublicTelaoPage } from './pages/PublicTelaoPage';
 import { StudentCheckinPage } from './pages/StudentCheckinPage';
 import { PageErrorBoundary } from './components/PageErrorBoundary';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 
 import {
   useProfessores, useTurmas, useDisciplinas, useAlunos,
@@ -306,6 +307,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
   const [modalAjudaOpen, setModalAjudaOpen] = useState(false);
   const [modalPerfilOpen, setModalPerfilOpen] = useState(false);
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [telaoChamadaId, setTelaoChamadaId] = useState<string | undefined>(undefined);
   const [connectionStatus, setConnectionStatus] = useState<'synced' | 'reconnecting' | 'disconnected'>(
     typeof navigator !== 'undefined' && !navigator.onLine ? 'disconnected' : 'synced'
@@ -504,11 +506,22 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         onOpenHelp={() => setModalAjudaOpen(true)}
         onLogout={onLogout}
         connectionStatus={connectionStatus}
-        onSearchClick={() => setActiveTab('docentes')}
+        onSearchClick={() => setIsSearchModalOpen(true)}
         onOpenPerfil={() => setModalPerfilOpen(true)}
         onAbrirAula={() => setModalAbrirAulaOpen(true)}
         aulaAberta={chamadas.some(c => c.turma_id === selectedTurmaId && c.status === 'aberta')}
         onIrParaChamada={() => setActiveTab('chamada')}
+      />
+
+      <GlobalSearchModal
+        isOpen={isSearchModalOpen}
+        onClose={() => setIsSearchModalOpen(false)}
+        alunos={alunos}
+        turmas={turmas}
+        professores={professores}
+        turmaAlunos={turmaAlunos}
+        onSelectTurma={handleSelectTurma}
+        onSelectTab={setActiveTab}
       />
 
       {modalPerfilOpen && (

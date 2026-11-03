@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Play, Pause, Lock, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { dbOps } from '../data/repository';
 import { useToast } from './ToastProvider';
 import { useConfirm } from './ConfirmProvider';
 import { Chamada, Professor, Presenca, Aluno, Atestado } from '../types/db';
@@ -29,8 +30,7 @@ export const ControleChamada: React.FC<Props> = ({ chamada, professor, presencas
   const handlePausar = async () => {
     setLoading(true);
     try {
-      const { error } = await supabase.rpc('pausar_chamada', { p_chamada_id: chamada.id, p_pausar: !chamada.pausada });
-      if (error) throw error;
+      await dbOps.pausarChamada(chamada.id, !chamada.pausada);
       toast('success', 'Sucesso', chamada.pausada ? 'Chamada retomada.' : 'Chamada pausada.');
       onRefresh();
     } catch (err: any) {

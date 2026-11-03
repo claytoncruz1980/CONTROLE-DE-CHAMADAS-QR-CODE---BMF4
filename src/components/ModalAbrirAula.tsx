@@ -313,13 +313,13 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} id="formAbrirAula" className="p-6 space-y-6 overflow-y-auto flex-1">
           {chamadaAbertaNestaTurma && (
-            <div className="bg-amber-500/15 border-2 border-amber-400/50 p-4 rounded-2xl space-y-2.5 animate-pulse">
-              <div className="flex items-center gap-2 text-amber-300 font-bold text-xs uppercase tracking-wider">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>Aula já aberta nesta turma</span>
+            <div className="bg-red-500/25 border-2 border-red-500 p-4 rounded-2xl space-y-3 animate-pulse shadow-2xl">
+              <div className="flex items-center gap-2 text-red-300 font-black text-xs uppercase tracking-wider">
+                <AlertCircle className="w-5 h-5 shrink-0 text-red-400" />
+                <span>Atenção: Aula já aberta nesta turma</span>
               </div>
-              <p className="text-xs text-[#E6EDF7] leading-relaxed">
-                A turma selecionada já possui a chamada <b>"{chamadaAbertaNestaTurma.titulo || 'Aula'}"</b> aberta. Cada turma só pode ter uma chamada aberta por vez.
+              <p className="text-xs text-white leading-relaxed font-semibold">
+                A turma selecionada possui a chamada ativa <b>"{chamadaAbertaNestaTurma.titulo || 'Aula'}"</b>. Cada turma só pode ter uma chamada aberta por vez.
               </p>
               <div className="flex items-center gap-2 pt-1 flex-wrap">
                 <button
@@ -328,9 +328,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                     onContinuarChamada(chamadaAbertaNestaTurma.id);
                     onClose();
                   }}
-                  className="py-2 px-3.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs flex items-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
+                  className="py-2.5 px-4 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md hover:bg-emerald-400 transition-colors"
                 >
-                  <Tv className="w-3.5 h-3.5" /> Projetar no Telão
+                  <Tv className="w-4 h-4" /> Aceder / Projetar no Telão
                 </button>
               </div>
             </div>

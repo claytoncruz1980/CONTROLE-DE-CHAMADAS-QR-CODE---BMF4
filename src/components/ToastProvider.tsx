@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle, AlertCircle, Info, X, AlertTriangle } from 'lucide-react';
+import { playPositiveSound, playAttentionSound } from '../lib/sound';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -22,6 +23,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toast = useCallback((type: ToastType, title: string, message?: string) => {
     const id = Math.random().toString(36).substring(2, 9);
+    if (type === 'success') {
+      playPositiveSound();
+    } else if (type === 'error' || type === 'warning') {
+      playAttentionSound();
+    }
     setToasts((prev) => [...prev, { id, type, title, message }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
