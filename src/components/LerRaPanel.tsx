@@ -33,6 +33,14 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
   const [cameraAtiva, setCameraAtiva] = useState(false);
   const [contador, setContador] = useState({ presentes: 0, total: 0 });
   const [alunoForaModal, setAlunoForaModal] = useState<{ ra: string; alunoId?: string; nome?: string } | null>(null);
+  const [ultimoFeedback, setUltimoFeedback] = useState<{
+    tipo: 'ok' | 'ja_presente' | 'fora_da_turma' | 'ra_inexistente' | 'erro';
+    titulo: string;
+    mensagem: string;
+    nome?: string;
+    ra: string;
+    hora: string;
+  } | null>(null);
   
   const inputRef = useRef<HTMLInputElement>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -95,7 +103,15 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
 
       if (res.codigo === 'ok') {
         playSound('sucesso');
-        toast('success', 'Presença Registrada', `${res.nome || limpo} - ${horaStr}`);
+        setUltimoFeedback({
+          tipo: 'ok',
+          titulo: 'PRESENÇA CONFIRMADA!',
+          mensagem: res.mensagem || 'Presença registrada com sucesso.',
+          nome: res.nome || limpo,
+          ra: limpo,
+          hora: horaStr,
+        });
+        toast('success', 'Presença Registrada', `${res.nome || limpo} às ${horaStr}`);
         setLeituras(prev => [{
           id: Math.random().toString(),
           nome: res.nome || limpo,
@@ -107,6 +123,14 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
         onRefresh();
       } else if (res.codigo === 'ja_presente') {
         playSound('aviso');
+        setUltimoFeedback({
+          tipo: 'ja_presente',
+          titulo: 'JÁ REGISTRADO ANTERIORMENTE',
+          mensagem: res.mensagem,
+          nome: res.nome || limpo,
+          ra: limpo,
+          hora: horaStr,
+        });
         toast('warning', 'Já Registrado', res.mensagem);
         setLeituras(prev => [{
           id: Math.random().toString(),
@@ -118,18 +142,47 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
         }, ...prev]);
       } else if (res.codigo === 'fora_da_turma') {
         playSound('erro');
+        setUltimoFeedback({
+          tipo: 'fora_da_turma',
+          titulo: 'ALUNO FORA DESTA TURMA',
+          mensagem: res.mensagem,
+          nome: res.nome,
+          ra: limpo,
+          hora: horaStr,
+        });
         toast('error', 'Fora da Turma', res.mensagem);
         setAlunoForaModal({ ra: limpo, alunoId: res.aluno_id, nome: res.nome });
       } else if (res.codigo === 'ra_inexistente') {
         playSound('erro');
+        setUltimoFeedback({
+          tipo: 'ra_inexistente',
+          titulo: 'RA NÃO ENCONTRADO',
+          mensagem: res.mensagem,
+          ra: limpo,
+          hora: horaStr,
+        });
         toast('error', 'RA Inexistente', res.mensagem);
         setAlunoForaModal({ ra: limpo });
       } else {
         playSound('erro');
+        setUltimoFeedback({
+          tipo: 'erro',
+          titulo: 'NÃO FOI POSSÍVEL REGISTRAR',
+          mensagem: res.mensagem || 'Verifique o status da chamada.',
+          ra: limpo,
+          hora: horaStr,
+        });
         toast('error', 'Aviso', res.mensagem || 'Não foi possível registrar.');
       }
     } catch (err: any) {
       playSound('erro');
+      setUltimoFeedback({
+        tipo: 'erro',
+        titulo: 'ERRO AO PROCESSAR',
+        mensagem: err.message || 'Erro ao processar leitura.',
+        ra: limpo,
+        hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      });
       toast('error', 'Erro', err.message || 'Erro ao processar leitura.');
     }
   }, [chamada.id, periodo, playSound, toast, onRefresh]);
@@ -243,6 +296,56 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
       {chamada.pausada && (
         <div className="bg-amber-500/20 border border-amber-500/30 text-amber-400 p-3 rounded-xl text-xs font-medium">
           Chamada pausada — alunos bloqueados, você ainda pode registrar.
+        </div>
+      )}
+
+      {/* Banner de Feedback em Destaque (Ultra Legível no Celular) */}
+      {ultimoFeedback && (
+        <div
+          className={`p-4 rounded-2xl border-2 shadow-2xl flex items-start gap-3.5 transition-all ${
+            ultimoFeedback.tipo === 'ok'
+              ? 'bg-[#05291d] border-emerald-400 text-white'
+              : ultimoFeedback.tipo === 'ja_presente'
+              ? 'bg-[#291703] border-amber-400 text-white'
+              : 'bg-[#2b080e] border-red-500 text-white'
+          }`}
+        >
+          <div className="shrink-0 mt-0.5">
+            {ultimoFeedback.tipo === 'ok' ? (
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/40">
+                <CheckCircle className="w-5 h-5" />
+              </div>
+            ) : (
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center border border-amber-500/40">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className={`text-[11px] font-black uppercase tracking-wider ${
+                ultimoFeedback.tipo === 'ok' ? 'text-emerald-300' : ultimoFeedback.tipo === 'ja_presente' ? 'text-amber-300' : 'text-red-300'
+              }`}>
+                {ultimoFeedback.titulo}
+              </span>
+              <span className="text-[11px] font-mono text-white/60">{ultimoFeedback.hora}</span>
+            </div>
+            {ultimoFeedback.nome && (
+              <div className="text-base sm:text-lg font-black text-white mt-0.5 truncate">
+                {ultimoFeedback.nome}
+              </div>
+            )}
+            <div className="text-xs sm:text-sm text-white/95 font-medium mt-1 leading-relaxed">
+              {ultimoFeedback.mensagem}
+            </div>
+          </div>
+          <button
+            onClick={() => setUltimoFeedback(null)}
+            className="p-1.5 text-white/60 hover:text-white rounded-lg hover:bg-white/10 active:scale-95 transition-all"
+            title="Fechar aviso"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 

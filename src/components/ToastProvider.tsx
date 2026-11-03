@@ -33,30 +33,62 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2">
+      <div className="fixed top-3 left-3 right-3 sm:left-auto sm:right-4 z-[9999] flex flex-col gap-2.5 pointer-events-none">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
               key={t.id}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              className={`p-4 rounded-xl shadow-lg border flex items-start gap-3 w-80 ${
-                t.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-100' :
-                t.type === 'error' ? 'bg-red-500/10 border-red-500/30 text-red-100' :
-                t.type === 'warning' ? 'bg-amber-500/10 border-amber-500/30 text-amber-100' :
-                'bg-blue-500/10 border-blue-500/30 text-blue-100'
+              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+              transition={{ duration: 0.2 }}
+              className={`pointer-events-auto p-4 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.85)] border-2 flex items-start gap-3.5 w-full sm:w-96 backdrop-blur-none ${
+                t.type === 'success'
+                  ? 'bg-[#061e17] border-emerald-400 text-white'
+                  : t.type === 'error'
+                  ? 'bg-[#220a0d] border-red-500 text-white'
+                  : t.type === 'warning'
+                  ? 'bg-[#251503] border-amber-400 text-white'
+                  : 'bg-[#081b33] border-blue-400 text-white'
               }`}
             >
-              {t.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />}
-              {t.type === 'error' && <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />}
-              {t.type === 'warning' && <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />}
-              {t.type === 'info' && <Info className="w-5 h-5 text-blue-400 shrink-0" />}
-              <div className="flex-1">
-                <div className="font-bold text-sm">{t.title}</div>
-                {t.message && <div className="text-xs opacity-80">{t.message}</div>}
+              <div className="shrink-0 mt-0.5">
+                {t.type === 'success' && (
+                  <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/40">
+                    <CheckCircle className="w-5 h-5" />
+                  </div>
+                )}
+                {t.type === 'error' && (
+                  <div className="w-8 h-8 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center border border-red-500/40">
+                    <AlertCircle className="w-5 h-5" />
+                  </div>
+                )}
+                {t.type === 'warning' && (
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center border border-amber-500/40">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                )}
+                {t.type === 'info' && (
+                  <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-300 flex items-center justify-center border border-blue-500/40">
+                    <Info className="w-5 h-5" />
+                  </div>
+                )}
               </div>
-              <button onClick={() => remove(t.id)}><X className="w-4 h-4" /></button>
+              <div className="flex-1 min-w-0 pr-1">
+                <div className="font-extrabold text-sm text-white tracking-wide">{t.title}</div>
+                {t.message && (
+                  <div className="text-xs text-[#E6EDF7] font-medium mt-0.5 leading-relaxed break-words">
+                    {t.message}
+                  </div>
+                )}
+              </div>
+              <button
+                onClick={() => remove(t.id)}
+                className="shrink-0 p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+                aria-label="Fechar notificação"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </motion.div>
           ))}
         </AnimatePresence>
