@@ -70,10 +70,11 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [turmaId, setTurmaId] = useState(selectedTurmaId || (turmas[0]?.id ?? ''));
   const [professorId, setProfessorId] = useState(currentProfessor?.id ?? '');
   const [disciplinaId, setDisciplinaId] = useState(disciplinas[0]?.id ?? '');
-  const [categoria, setCategoria] = useState<'teorica' | 'pratica'>(defaultCategoria || 'pratica');
-  const [subtipo, setSubtipo] = useState<'regular' | 'atividade_pratica'>(defaultSubtipo || 'regular');
+  // Novo estado
+  const [formato, setFormato] = useState<'1a_2a' | 'integral'>('1a_2a');
+  const [tipoAula, setTipoAula] = useState<'aula' | 'atividade'>('aula');
+  const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | null>(null);
   const [atividadeId, setAtividadeId] = useState<string>('');
-  const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | 'integrado'>('anatomia');
   const [tituloTeorica, setTituloTeorica] = useState('');
   const [intervalo, setIntervalo] = useState<number>(60);
   const [tema, setTema] = useState('');
@@ -103,13 +104,14 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setTurmaId(selectedTurmaId);
       setProfessorId(currentProfessor?.id ?? '');
       setDisciplinaId(disciplinas[0]?.id ?? '');
-      setCategoria(defaultCategoria || 'pratica');
-      setSubtipo(defaultSubtipo || 'regular');
+      setFormato('1a_2a');
+      setTipoAula('aula');
+      setLaboratorio(null);
       setTituloTeorica('');
       setTema('');
       setError(null);
     }
-  }, [isOpen, selectedTurmaId, currentProfessor, disciplinas, defaultCategoria, defaultSubtipo]);
+  }, [isOpen, selectedTurmaId, currentProfessor, disciplinas]);
 
   const disciplinaOpcoes = useMemo(() => {
     const idsVinculados = new Set(vinculos.filter(v => v.turma_id === turmaId).map(v => v.disciplina_id));
@@ -213,7 +215,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       throw err;
     }
   };
-  const temaAtual = (categoria === 'teorica' ? tituloTeorica : tema).trim();
+  const temaAtual = (tipoAula === 'aula' ? tituloTeorica : tema).trim();
   const handleDisciplinaChange = (nome: string) => {
     if (!nome) {
       setDisciplinaId('');
@@ -224,7 +226,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   };
   
   const handleTemaChange = (texto: string) => {
-    if (categoria === 'teorica') setTituloTeorica(texto);
+    if (tipoAula === 'aula') setTituloTeorica(texto);
     else setTema(texto);
   };
 
@@ -251,12 +253,12 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError('Informe a data da aula.');
       return;
     }
-    if (categoria === 'teorica' && !tituloTeorica.trim()) {
-      setError('O título ou tema da aula teórica é obrigatório.');
+    if (tipoAula === 'aula' && !tituloTeorica.trim()) {
+      setError('O título ou tema da aula é obrigatório.');
       return;
     }
-    if (categoria === 'pratica' && subtipo === 'atividade_pratica' && !atividadeId) {
-      setError('Selecione uma atividade prática ou cadastre em Ajustes.');
+    if (tipoAula === 'atividade' && !atividadeId) {
+      setError('Selecione uma atividade ou cadastre em Ajustes.');
       return;
     }
     if (chamadaAbertaNestaTurma) {
@@ -271,14 +273,16 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         turma_id: turmaId,
         disciplina_id: disciplinaId,
         professor_id: professorId,
-        categoria,
-        subtipo: categoria === 'pratica' ? subtipo : undefined,
-        atividade_id: categoria === 'pratica' && subtipo === 'atividade_pratica' ? atividadeId : undefined,
-        laboratorio: categoria === 'pratica' ? laboratorio : undefined,
-        titulo:
-          categoria === 'teorica'
-            ? tituloTeorica.trim()
-            : tema.trim() || (subtipo === 'regular' ? 'Aula Prática Regular' : undefined),
+        categoria: tipoAula === 'aula' ? 'teorica' : 'pratica',
+        // Mapeamento dos novos campos
+        // @ts-ignore
+        tipo_aula: tipoAula,
+        // @ts-ignore
+        formato: formato,
+        // @ts-ignore
+        laboratorio: laboratorio,
+        atividade_id: tipoAula !== 'aula' ? atividadeId : undefined,
+        titulo: temaAtual || 'Aula',
         data_aula: dataAula,
         hora_inicio: horaInicio || null,
         hora_fim: horaFim || null,
@@ -379,37 +383,47 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
             />
           </div>
 
-          {/* 3. Categoria & Atividade */}
+          {/* 3. Tipo de Aula */}
           <div>
             <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              3. Categoria e Atividade da Aula *
+              3. Tipo de Aula *
             </label>
-            <div className="grid grid-cols-2 gap-3 mb-4">
-              <button
-                type="button"
-                onClick={() => setCategoria('teorica')}
-                className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all border ${
-                  categoria === 'teorica'
-                    ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
-                    : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD] hover:text-white'
-                }`}
-              >
-                Aulas Teóricas
-              </button>
-              <button
-                type="button"
-                onClick={() => setCategoria('pratica')}
-                className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all border ${
-                  categoria === 'pratica'
-                    ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
-                    : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD] hover:text-white'
-                }`}
-              >
-                Aulas Práticas & Lab
-              </button>
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <button type="button" onClick={() => { setTipoAula('aula'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'aula' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Teórica</button>
+              <button type="button" onClick={() => { setTipoAula('pratica' as any); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'pratica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Prática</button>
+              <button type="button" onClick={() => { setTipoAula('atividade'); setFormato('integral'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'atividade' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Atividade</button>
             </div>
 
-            {categoria === 'teorica' ? (
+            {tipoAula === 'aula' && (
+              <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
+                <label className="text-xs font-semibold text-[#8CA0BD]">Formato</label>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setFormato('1a_2a')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${formato === '1a_2a' ? 'bg-emerald-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>1ª e 2ª Aula</button>
+                  <button type="button" onClick={() => setFormato('integral')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${formato === 'integral' ? 'bg-emerald-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Integral</button>
+                </div>
+                
+                <label className="text-xs font-semibold text-[#8CA0BD]">Laboratório (Opcional)</label>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setLaboratorio('anatomia')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === 'anatomia' ? 'bg-amber-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Anatomia</button>
+                  <button type="button" onClick={() => setLaboratorio('histologia')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === 'histologia' ? 'bg-amber-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Histologia</button>
+                  <button type="button" onClick={() => setLaboratorio(null)} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === null ? 'bg-gray-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Nenhum</button>
+                </div>
+
+                <CampoListaFlutuante
+                  label="Disciplina"
+                  valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
+                  onChange={handleDisciplinaChange}
+                  opcoes={disciplinaOpcoesFormatadas}
+                  onCadastrar={cadastrarDisciplina}
+                  onExcluir={excluirDisciplina}
+                  obrigatorio
+                  placeholder="Selecione..."
+                  aberto={abertoDisciplina}
+                  onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
+                />
+              </div>
+            )}
+            {tipoAula !== 'aula' && (
               <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
                 <CampoListaFlutuante
                   label="Disciplina"
@@ -419,98 +433,30 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   onCadastrar={cadastrarDisciplina}
                   onExcluir={excluirDisciplina}
                   obrigatorio
-                  placeholder="Selecione ou digite para cadastrar..."
+                  placeholder="Selecione..."
                   aberto={abertoDisciplina}
                   onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
                 />
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Aula Pratica Regular Card */}
-                <div
-                  onClick={() => {
-                    setSubtipo('regular');
-                    setAtividadeId('');
-                  }}
-                  className={`p-4 rounded-2xl cursor-pointer border transition-all ${
-                    subtipo === 'regular'
-                      ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]'
-                      : 'bg-[var(--color-bg-header)] border-white/10 hover:border-white/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="font-bold text-sm text-white">Aula Prática Regular</div>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] font-semibold">
-                      1ª & 2ª Aula
-                    </span>
-                  </div>
-                  <div className="text-xs text-[#8CA0BD] mt-1">Dissecação e estudo de peças anatômicas em bancadas</div>
-                </div>
-
-                {/* Atividades Práticas 2-col Grid */}
-                <div>
-                  <div className="text-xs font-medium text-[#8CA0BD] mb-2">Ou selecione uma Atividade Prática Avaliativa:</div>
-                  {turmaAtividades.length === 0 ? (
+                 {turmaAtividades.length === 0 ? (
                     <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 rounded-xl text-xs">
-                      Nenhuma atividade cadastrada para esta turma.
-                      <button
-                        type="button"
-                        onClick={criarAtividadesPadrao}
-                        disabled={criandoAtividades}
-                        className="mt-2 w-full py-2 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold disabled:opacity-50"
-                      >
-                        {criandoAtividades ? 'Criando...' : 'Criar Anato/Histo 1 a 5 para esta turma'}
-                      </button>
+                      Nenhuma atividade cadastrada.
+                      <button type="button" onClick={criarAtividadesPadrao} className="mt-2 w-full py-2 rounded-lg bg-amber-500/20 text-amber-200 text-xs font-bold">Criar Padrão</button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2.5 max-h-48 overflow-y-auto pr-1">
-                      {turmaAtividades.map(a => {
-                        const isSel = subtipo === 'atividade_pratica' && atividadeId === a.id;
-                        return (
-                          <div
-                            key={a.id}
-                            onClick={() => {
-                              setSubtipo('atividade_pratica');
-                              setAtividadeId(a.id);
-                            }}
-                            className={`p-3 rounded-xl cursor-pointer border transition-all ${
-                              isSel
-                                ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold border-[var(--color-primary)]'
-                                : 'bg-[var(--color-bg-header)] border-white/10 text-white hover:border-white/20'
-                            }`}
-                          >
-                            <div className="text-xs truncate">{a.nome}</div>
-                            <div className={`text-[10px] ${isSel ? 'text-[var(--color-bg-app)]/80' : 'text-[#8CA0BD]'}`}>{a.subtitulo}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <select value={atividadeId} onChange={(e) => setAtividadeId(e.target.value)} className="w-full bg-white/5 p-2 rounded-lg text-white text-xs border border-white/10">
+                      <option value="">Selecione a atividade...</option>
+                      {turmaAtividades.map(a => <option key={a.id} value={a.id}>{a.nome}</option>)}
+                    </select>
                   )}
-                </div>
-
-                <div className="bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
-                  <CampoListaFlutuante
-                    label="Disciplina da Prática"
-                    valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
-                    onChange={handleDisciplinaChange}
-                    opcoes={disciplinaOpcoesFormatadas}
-                    onCadastrar={cadastrarDisciplina}
-                    onExcluir={excluirDisciplina}
-                    obrigatorio
-                    placeholder="Selecione ou digite para cadastrar..."
-                    aberto={abertoDisciplina}
-                    onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
-                  />
-                </div>
               </div>
             )}
           </div>
 
-          {/* 4. Laboratorio (Only if pratica) */}
-          {categoria === 'pratica' && (
+          {/* 4. Laboratorio (Only if aula) */}
+          {tipoAula === 'aula' && (
             <div>
               <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-                4. Local do Laboratório da Prática *
+                4. Local do Laboratório (Opcional)
               </label>
               <div className="grid grid-cols-3 gap-2.5">
                 <div
@@ -521,7 +467,6 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 >
                   <Heart className="w-5 h-5 mx-auto mb-1 text-amber-400" />
                   <div className="text-xs font-bold">Lab. Anatomia</div>
-                  <div className="text-[10px] opacity-75">Bancadas & peças</div>
                 </div>
                 <div
                   onClick={() => setLaboratorio('histologia')}
@@ -531,17 +476,15 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 >
                   <Microscope className="w-5 h-5 mx-auto mb-1 text-amber-400" />
                   <div className="text-xs font-bold">Lab. Histologia</div>
-                  <div className="text-[10px] opacity-75">Microscópios & lâminas</div>
                 </div>
                 <div
-                  onClick={() => setLaboratorio('integrado')}
+                  onClick={() => setLaboratorio(null)}
                   className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
-                    laboratorio === 'integrado' ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
+                    laboratorio === null ? 'bg-gray-600/20 border-gray-500 text-white ring-1 ring-gray-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
                   }`}
                 >
-                  <Layers className="w-5 h-5 mx-auto mb-1 text-amber-400" />
-                  <div className="text-xs font-bold">Anato / Histo</div>
-                  <div className="text-[10px] opacity-75">Integrado nos 2 labs</div>
+                  <Layers className="w-5 h-5 mx-auto mb-1 text-gray-400" />
+                  <div className="text-xs font-bold">Nenhum</div>
                 </div>
               </div>
             </div>
@@ -575,7 +518,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
           {/* Tema / Roteiro */}
           <div>
             <CampoListaFlutuante
-              label={`Tema / Roteiro da Aula ${categoria === 'teorica' ? '*' : '(opcional)'}`}
+              label={`Tema / Roteiro da Aula ${tipoAula === 'aula' ? '*' : '(opcional)'}`}
               valor={temaAtual}
               onChange={handleTemaChange}
               opcoes={temasFormatados}

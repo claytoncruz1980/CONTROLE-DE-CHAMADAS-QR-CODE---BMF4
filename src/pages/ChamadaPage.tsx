@@ -111,11 +111,23 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const periodosAtuais = (): ('1a' | '2a')[] => (periodo === 'integral' ? ['1a', '2a'] : [periodo]);
 
   const handleSetPresenca = async (alunoId: string, status: 'presente' | 'falta' | 'justificada') => {
-    if (!activeChamada || !isAberta) return;
+    if (!activeChamada || activeChamada.etapa === 'encerrada') return;
+    
+    // Bloquear se estiver no intervalo
+    if (activeChamada.etapa === 'intervalo') {
+      setActionError('Não é possível registrar presença durante o intervalo.');
+      return;
+    }
+
     try {
       setActionError(null);
+      // Se for formato integral ou aba 'integral', salva em ambos os períodos ('1a' e '2a')
+      const isIntegralChamada = activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade' || periodo === 'integral';
+      const periodosValidos = activeChamada.etapa === 'p2_aberta' ? ['2a'] : ['1a'];
+      const periodosRegistrar = isIntegralChamada ? ['1a', '2a'] : periodosValidos;
+
       await dbOps.upsertPresencasBatch(
-        periodosAtuais().map(p => ({
+        periodosRegistrar.map(p => ({
           chamada_id: activeChamada.id,
           aluno_id: alunoId,
           periodo: p,
@@ -174,24 +186,44 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
   const [showProximaAulaBanner, setShowProximaAulaBanner] = useState(false);
 
-  const handleEncerrarChamada = async () => {
-    if (!activeChamada) return;
+  const handleEncerrarPrimeira = async () => {
     const ok = await confirmar({
-      titulo: 'Encerrar Chamada?',
-      mensagem: 'Deseja realmente encerrar esta chamada? Alunos sem registro receberão falta (ou justificada se houver atestado).',
-      confirmarTexto: 'Encerrar Chamada',
+      titulo: '1ª Aula Finalizada',
+      mensagem: 'Deseja abrir imediatamente a 2ª chamada para esta aula?',
+      confirmarTexto: 'Sim, abrir 2ª chamada',
+      cancelarTexto: 'Encerrar aula sem 2ª chamada',
+      tom: 'aviso',
+    });
+
+    const acao = ok ? 'abrir_segunda' : 'nao_abrir';
+
+    try {
+      setActionError(null);
+      await dbOps.encerrarPrimeiraAula(activeChamada.id, acao as any);
+      if (acao === 'nao_abrir') {
+        setShowProximaAulaBanner(false);
+      }
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleEncerrarDefinitivo = async () => {
+    const ok = await confirmar({
+      titulo: 'Encerrar Aula',
+      mensagem: 'Deseja encerrar a aula definitivamente?',
+      confirmarTexto: 'Encerrar',
       tom: 'perigo',
     });
     if (!ok) return;
     try {
       setActionError(null);
-      await dbOps.encerrarChamadaRpc(activeChamada.id);
-      setShowProximaAulaBanner(true);
+      await dbOps.encerrarAula(activeChamada.id);
     } catch (err: any) {
-      console.error('Erro ao encerrar chamada:', err);
-      setActionError(err.message || 'Erro ao encerrar chamada');
+      setActionError(err.message);
     }
   };
+
 
   // Camera QR scanner
   const scanCtx = useRef({ activeChamadaId: '', periodos: ['1a'] as ('1a' | '2a')[], alunos: turmaAlunosList, professorId: currentProfessor?.id, playChime });
@@ -267,10 +299,10 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
               <div className="flex items-center justify-between">
                 <div className="text-[10px] font-semibold text-[#8CA0BD] uppercase tracking-wider">PAINEL DA AULA</div>
                 <div className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${
-                  isAberta ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                  activeChamada?.etapa !== 'encerrada' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
                 }`}>
-                  {isAberta ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> : <Lock className="w-3 h-3" />}
-                  <span>{isAberta ? 'Aberta' : 'Fechada'}</span>
+                  {activeChamada?.etapa !== 'encerrada' ? <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> : <Lock className="w-3 h-3" />}
+                  <span>{activeChamada?.etapa === 'p1_aberta' ? '1ª Aula' : activeChamada?.etapa === 'p2_aberta' ? '2ª Aula' : activeChamada?.etapa === 'intervalo' ? 'Intervalo' : 'Encerrada'}</span>
                 </div>
               </div>
 
@@ -404,6 +436,8 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       atestados={atestados}
                       turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId)}
                       onRefresh={() => {}}
+                      onEncerrarPrimeira={handleEncerrarPrimeira}
+                      onEncerrarDefinitivo={handleEncerrarDefinitivo}
                     />
                   </div>
                 </div>

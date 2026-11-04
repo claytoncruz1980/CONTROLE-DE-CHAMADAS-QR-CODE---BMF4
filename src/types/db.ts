@@ -60,6 +60,12 @@ export interface Vinculo {
   created_at: string;
 }
 
+export type TipoAtividade = 'teorica' | 'pratica' | 'prova';
+export type FormatoChamada = '1a_2a' | 'integral';
+export type TipoAulaChamada = 'aula' | 'atividade' | 'prova';
+export type PeriodoChamada = '1a' | '2a' | 'integral';
+export type EtapaChamada = 'p1_aberta' | 'intervalo' | 'p2_aberta' | 'encerrada';
+
 export interface Atividade {
   id: string;
   turma_id: string;
@@ -69,6 +75,7 @@ export interface Atividade {
   ordem: number;
   peso: number;
   nota_maxima: number;
+  tipo?: TipoAtividade;
   created_at: string;
   updated_at: string;
 }
@@ -94,6 +101,15 @@ export interface Chamada {
   codigo?: string | null;
   encerrada_em?: string;
   pausada?: boolean;
+  // Novos campos
+  formato?: FormatoChamada;
+  tipo_aula?: TipoAulaChamada;
+  periodo_atual?: PeriodoChamada;
+  etapa?: EtapaChamada;
+  p1_encerrada_em?: string;
+  p2_aberta_em?: string;
+  p1_encerrada_por?: string;
+  p2_aberta_por?: string;
   created_at: string;
   updated_at: string;
 }

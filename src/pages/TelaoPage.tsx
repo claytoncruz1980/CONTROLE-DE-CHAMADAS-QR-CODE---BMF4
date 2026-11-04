@@ -73,6 +73,17 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   const turmaChamadas = chamadas.filter(c => c.status === 'aberta');
   const activeChamada = chamadas.find(c => c.id === chamadaId) || turmaChamadas[0];
 
+  // Sincroniza automaticamente o período com a etapa da chamada ativa
+  useEffect(() => {
+    if (activeChamada) {
+      if (activeChamada.etapa === 'p2_aberta') {
+        setPeriodo('2a');
+      } else if (activeChamada.etapa === 'p1_aberta') {
+        setPeriodo('1a');
+      }
+    }
+  }, [activeChamada?.etapa]);
+
   const turmaObj = turmas.find(t => t.id === activeChamada?.turma_id);
   const discObj = disciplinas.find(d => d.id === activeChamada?.disciplina_id);
 
@@ -117,11 +128,43 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 
   const { confirmar } = useConfirm();
   const { toast } = useToast();
-  const [encerrando, setEncerrando] = useState(false);
-  const handleEncerrarSuccess = () => {
-    onExit();
-    onOpenModalNovaAula();
+
+  const handleEncerrarPrimeira = async () => {
+    const ok = await confirmar({
+      titulo: '1ª Aula Finalizada',
+      mensagem: 'Deseja abrir imediatamente a 2ª chamada para esta aula?',
+      confirmarTexto: 'Sim, abrir 2ª chamada',
+      cancelarTexto: 'Encerrar aula sem 2ª chamada',
+      tom: 'aviso',
+    });
+
+    const acao = ok ? 'abrir_segunda' : 'nao_abrir';
+
+    try {
+      await dbOps.encerrarPrimeiraAula(activeChamada.id, acao as any);
+      toast('success', 'Sucesso', ok ? '2ª chamada aberta com sucesso!' : 'Aula encerrada.');
+      if (acao === 'nao_abrir') onExit();
+    } catch (err: any) {
+      toast('error', 'Erro', err.message);
+    }
   };
+
+  const handleEncerrarDefinitivo = async () => {
+    const ok = await confirmar({
+      titulo: 'Encerrar Aula',
+      mensagem: 'Deseja encerrar a aula definitivamente?',
+      tom: 'perigo',
+      confirmarTexto: 'Encerrar'
+    });
+    if (!ok) return;
+    try {
+      await dbOps.encerrarAula(activeChamada.id);
+      onExit();
+    } catch (err: any) {
+      toast('error', 'Erro', err.message);
+    }
+  };
+
 
 
   const handleFullscreen = () => {
@@ -259,7 +302,8 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
               atestados={atestados}
               turmaAlunos={turmaAlunos.filter(ta => ta.turma_id === activeChamada.turma_id)}
               onRefresh={() => {}}
-              onEncerrarSuccess={handleEncerrarSuccess}
+              onEncerrarPrimeira={handleEncerrarPrimeira}
+              onEncerrarDefinitivo={handleEncerrarDefinitivo}
             />
           )}
         </div>

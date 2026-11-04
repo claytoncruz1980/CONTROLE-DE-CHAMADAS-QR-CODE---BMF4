@@ -85,10 +85,22 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
     lastReadRef.current = { ra: limpo, time: agora };
     setRa('');
 
+    // Validação da etapa
+    if (chamada.etapa === 'encerrada') {
+      playSound('erro');
+      setUltimoFeedback({ tipo: 'erro', titulo: 'ERRO', mensagem: 'Aula encerrada.', ra: limpo, hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) });
+      return;
+    }
+    if (chamada.etapa === 'intervalo') {
+      playSound('aviso');
+      setUltimoFeedback({ tipo: 'erro', titulo: 'INTERVALO', mensagem: 'Aguarde o professor abrir a 2ª chamada.', ra: limpo, hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) });
+      return;
+    }
+
     try {
       const { data, error } = await supabase.rpc('registrar_presenca_professor', {
         p_chamada_id: chamada.id,
-        p_periodo: periodo,
+        p_periodo: periodo, // Passa 'integral' diretamente
         p_ra: limpo
       });
 

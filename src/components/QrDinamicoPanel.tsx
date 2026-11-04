@@ -67,16 +67,27 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 2
 
   return (
     <div className="text-center space-y-4">
+      <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/40 text-[var(--color-primary)] font-bold text-xs uppercase tracking-wider mb-1">
+        <span className="w-2 h-2 rounded-full bg-[var(--color-primary)] animate-pulse" />
+        <span>
+          {periodo === 'integral' ? 'Chamada Integral' : periodo === '1a' ? '1ª Aula' : '2ª Aula'}
+        </span>
+      </div>
+
       <div className="bg-white p-4 rounded-2xl inline-block shadow-lg relative">
-        {chamada.pausada && (
+        {chamada.pausada || (chamada.etapa !== 'p1_aberta' && chamada.etapa !== 'p2_aberta') ? (
           <div className="absolute inset-0 z-20 bg-[#0F1B33]/90 flex items-center justify-center p-6 rounded-2xl">
             <div className="text-center space-y-3">
               <Lock className="w-12 h-12 text-amber-500 mx-auto" />
-              <div className="text-lg font-bold text-white">CHAMADA PAUSADA</div>
-              <div className="text-xs text-[#8CA0BD]">Novos registros bloqueados.</div>
+              <div className="text-lg font-bold text-white">
+                {chamada.pausada ? 'CHAMADA PAUSADA' : 'QR INDISPONÍVEL'}
+              </div>
+              <div className="text-xs text-[#8CA0BD]">
+                {chamada.etapa === 'intervalo' ? 'Aguardando 2ª chamada...' : 'Novos registros bloqueados.'}
+              </div>
             </div>
           </div>
-        )}
+        ) : null}
         {qrDataUrl ? (
           <img src={qrDataUrl} alt="QR Code Dinâmico" style={{ width: tamanho, height: tamanho }} className="mx-auto object-contain" />
         ) : (

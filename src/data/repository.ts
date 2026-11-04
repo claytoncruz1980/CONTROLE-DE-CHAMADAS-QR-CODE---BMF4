@@ -266,6 +266,25 @@ export const dbOps = {
     return data;
   },
 
+  async encerrarPrimeiraAula(chamada_id: string, acao: 'abrir_segunda' | 'nao_abrir' | 'depois') {
+    const { data, error } = await supabase.rpc('encerrar_primeira_aula', { p_chamada_id: chamada_id, p_acao: acao });
+    if (error) throw error;
+    return data;
+  },
+
+  async abrirSegundaChamada(chamada_id: string) {
+    const { data, error } = await supabase.rpc('abrir_segunda_chamada', { p_chamada_id: chamada_id });
+    if (error) throw error;
+    return data;
+  },
+
+  async encerrarAula(chamada_id: string) {
+    const { data, error } = await supabase.rpc('encerrar_aula', { p_chamada_id: chamada_id });
+    if (error) throw error;
+    return data;
+  },
+
+
   async upsertPresenca(presenca: { chamada_id: string; aluno_id: string; periodo: '1a' | '2a'; status: 'presente' | 'falta' | 'justificada'; origem: string; registrado_por?: string; device_id?: string }) {
     const { data, error } = await supabase.from('presencas').upsert(presenca, { onConflict: 'chamada_id,aluno_id,periodo' }).select().single();
     if (error) throw error;
