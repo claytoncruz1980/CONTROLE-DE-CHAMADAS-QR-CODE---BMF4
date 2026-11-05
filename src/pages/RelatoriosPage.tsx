@@ -280,7 +280,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         horario,
         turma,
         disc,
-        `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'})`,
+        `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'} - ${c.formato || 'N/A'})`,
         `${stats.presentesCount}/${stats.totalAlunos} (${stats.taxaPresenca.toFixed(0)}%)`,
         statusStr,
       ];

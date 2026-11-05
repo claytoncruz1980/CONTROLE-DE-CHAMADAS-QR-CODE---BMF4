@@ -133,19 +133,25 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 
   const handleEncerrarPrimeira = async () => {
     const ok = await confirmar({
-      titulo: '1ª Aula Finalizada',
-      mensagem: 'Deseja abrir imediatamente a 2ª chamada para esta aula?',
-      confirmarTexto: 'Sim, abrir 2ª chamada',
-      cancelarTexto: 'Encerrar aula sem 2ª chamada',
+      titulo: 'Encerrar 1ª Aula',
+      mensagem: 'Tem certeza que deseja encerrar a 1ª chamada?',
+      confirmarTexto: 'Sim, encerrar',
       tom: 'aviso',
     });
-
-    const acao = ok ? 'abrir_segunda' : 'nao_abrir';
+    if (!ok) return;
 
     try {
-      await dbOps.encerrarPrimeiraAula(activeChamada.id, acao as any);
-      toast('success', 'Sucesso', ok ? '2ª chamada aberta com sucesso!' : 'Aula encerrada.');
-      if (acao === 'nao_abrir') onExit();
+      await dbOps.encerrarPrimeiraAula(activeChamada.id, 'depois');
+      toast('success', 'Sucesso', '1ª aula encerrada.');
+    } catch (err: any) {
+      toast('error', 'Erro', err.message);
+    }
+  };
+
+  const handleAbrirSegundaChamada = async () => {
+    try {
+      await dbOps.abrirSegundaChamada(activeChamada.id);
+      toast('success', 'Sucesso', '2ª chamada aberta!');
     } catch (err: any) {
       toast('error', 'Erro', err.message);
     }
@@ -306,6 +312,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
               onRefresh={() => {}}
               onEncerrarPrimeira={handleEncerrarPrimeira}
               onEncerrarDefinitivo={handleEncerrarDefinitivo}
+              onAbrirSegunda={handleAbrirSegundaChamada}
             />
           )}
         </div>

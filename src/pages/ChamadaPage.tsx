@@ -196,25 +196,27 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     }
   };
 
-  const [showProximaAulaBanner, setShowProximaAulaBanner] = useState(false);
-
   const handleEncerrarPrimeira = async () => {
     const ok = await confirmar({
-      titulo: '1ª Aula Finalizada',
-      mensagem: 'Deseja abrir imediatamente a 2ª chamada para esta aula?',
-      confirmarTexto: 'Sim, abrir 2ª chamada',
-      cancelarTexto: 'Encerrar aula sem 2ª chamada',
+      titulo: 'Encerrar 1ª Aula',
+      mensagem: 'Tem certeza que deseja encerrar a 1ª chamada?',
+      confirmarTexto: 'Sim, encerrar',
       tom: 'aviso',
     });
-
-    const acao = ok ? 'abrir_segunda' : 'nao_abrir';
+    if (!ok) return;
 
     try {
       setActionError(null);
-      await dbOps.encerrarPrimeiraAula(activeChamada.id, acao as any);
-      if (acao === 'nao_abrir') {
-        setShowProximaAulaBanner(false);
-      }
+      await dbOps.encerrarPrimeiraAula(activeChamada.id, 'depois');
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleAbrirSegundaChamada = async () => {
+    try {
+      setActionError(null);
+      await dbOps.abrirSegundaChamada(activeChamada.id);
     } catch (err: any) {
       setActionError(err.message);
     }
@@ -267,31 +269,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
             onRefresh={() => {}}
         />
       )}
-      {showProximaAulaBanner && (
-        <div className="bg-emerald-500/20 border-2 border-emerald-400 p-5 rounded-3xl text-white flex items-center justify-between gap-4 shadow-2xl animate-pulse">
-          <div>
-            <h3 className="font-bold text-sm text-emerald-300">Chamada encerrada com sucesso!</h3>
-            <p className="text-xs text-[#E6EDF7] mt-0.5">O sistema está pronto para abrir a 2ª Chamada (2ª Aula) desta turma.</p>
-          </div>
-          <div className="flex gap-2 shrink-0">
-            <button
-              onClick={() => {
-                setShowProximaAulaBanner(false);
-                onOpenModalNovaAula();
-              }}
-              className="py-2.5 px-4 bg-emerald-500 text-slate-950 font-black text-xs rounded-xl shadow-md hover:bg-emerald-400 transition-colors flex items-center gap-1.5"
-            >
-              <Play className="w-4 h-4" /> Abrir 2ª Aula Agora
-            </button>
-            <button
-              onClick={() => setShowProximaAulaBanner(false)}
-              className="p-2 text-white/70 hover:text-white rounded-xl bg-white/5"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
+
 
       {activeChamada && <AlertasPresenca chamadaId={activeChamada.id} />}
       {actionError && (
@@ -450,6 +428,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       onRefresh={() => {}}
                       onEncerrarPrimeira={handleEncerrarPrimeira}
                       onEncerrarDefinitivo={handleEncerrarDefinitivo}
+                      onAbrirSegunda={handleAbrirSegundaChamada}
                     />
                   </div>
                 </div>

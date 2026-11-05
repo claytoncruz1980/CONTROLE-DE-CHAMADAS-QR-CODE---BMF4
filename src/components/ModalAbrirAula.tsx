@@ -72,7 +72,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [disciplinaId, setDisciplinaId] = useState(disciplinas[0]?.id ?? '');
   // Novo estado
   const [formato, setFormato] = useState<'1a_2a' | 'integral'>('1a_2a');
-  const [tipoAula, setTipoAula] = useState<'aula' | 'pratica' | 'atividade'>('aula');
+  const [tipoAula, setTipoAula] = useState<'teorica' | 'pratica' | 'atividade'>('teorica');
   const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | null>(null);
   const [atividadeId, setAtividadeId] = useState<string>('');
   const [tituloTeorica, setTituloTeorica] = useState('');
@@ -91,6 +91,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [abertoProfessor, setAbertoProfessor] = useState(false);
   const [abertoTurma, setAbertoTurma] = useState(false);
   const [abertoIntervalo, setAbertoIntervalo] = useState(false);
+  const [abertoAtividade, setAbertoAtividade] = useState(false);
   const [localDisciplinas, setLocalDisciplinas] = useState<Disciplina[]>(disciplinas);
   const [localTemas, setLocalTemas] = useState<TemaAula[]>(temasAula);
 
@@ -105,7 +106,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setProfessorId(currentProfessor?.id ?? '');
       setDisciplinaId(disciplinas[0]?.id ?? '');
       setFormato('1a_2a');
-      setTipoAula('aula');
+      setTipoAula('teorica');
       setLaboratorio(null);
       setTituloTeorica('');
       setTema('');
@@ -215,7 +216,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       throw err;
     }
   };
-  const temaAtual = (tipoAula === 'aula' ? tituloTeorica : tema).trim();
+  const temaAtual = (tipoAula === 'atividade' ? tema : tituloTeorica).trim();
   const handleDisciplinaChange = (nome: string) => {
     if (!nome) {
       setDisciplinaId('');
@@ -226,8 +227,14 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   };
   
   const handleTemaChange = (texto: string) => {
-    if (tipoAula === 'aula') setTituloTeorica(texto);
-    else setTema(texto);
+    console.log('handleTemaChange called with:', texto, 'tipoAula:', tipoAula);
+    if (tipoAula === 'teorica') {
+      setTituloTeorica(texto);
+      console.log('setTituloTeorica called');
+    } else {
+      setTema(texto);
+      console.log('setTema called');
+    }
   };
 
   const criarAtividadesPadrao = async () => {
@@ -253,7 +260,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError('Informe a data da aula.');
       return;
     }
-    if ((tipoAula === 'aula' || tipoAula === 'pratica') && !tituloTeorica.trim()) {
+    if ((tipoAula === 'teorica' || tipoAula === 'pratica') && !temaAtual) {
       setError('O título ou tema da aula é obrigatório.');
       return;
     }
@@ -269,11 +276,11 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
     try {
       setLoading(true);
       setError(null);
-      await onAbrirAula({
+      const payload = {
         turma_id: turmaId,
         disciplina_id: disciplinaId,
         professor_id: professorId,
-        categoria: tipoAula === 'aula' ? 'teorica' : 'pratica',
+        categoria: tipoAula === 'teorica' ? 'teorica' : 'pratica',
         // Mapeamento dos novos campos
         // @ts-ignore
         tipo_aula: tipoAula,
@@ -288,7 +295,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         hora_fim: horaFim || null,
         observacoes: observacoes.trim() || null,
         qr_intervalo_seg: intervalo,
-      });
+      };
+      console.log('Payload de abertura de aula:', payload);
+      await onAbrirAula(payload as any);
       onClose();
     } catch (err: any) {
       console.error('Erro ao abrir aula:', err);
@@ -388,13 +397,13 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
             <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
               3. Tipo de Aula *
             </label>
-            <div className="grid grid-cols-3 gap-2 mb-4">
-              <button type="button" onClick={() => { setTipoAula('aula'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'aula' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Teórica</button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+              <button type="button" onClick={() => { setTipoAula('teorica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'teorica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Teórica</button>
               <button type="button" onClick={() => { setTipoAula('pratica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'pratica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Prática</button>
               <button type="button" onClick={() => { setTipoAula('atividade'); setFormato('integral'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'atividade' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Atividade</button>
             </div>
 
-            {(tipoAula === 'aula' || tipoAula === 'pratica') && (
+            {(tipoAula === 'teorica' || tipoAula === 'pratica') && (
               <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
                 <label className="text-xs font-semibold text-[#8CA0BD]">Formato</label>
                 <div className="flex gap-2">
@@ -452,8 +461,8 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                       }}
                       opcoes={turmaAtividades.map(a => ({ id: a.id, texto: a.nome }))}
                       placeholder="Selecione a atividade..."
-                      aberto={false} // Simplificação, ver se precisa de estado próprio
-                      onAbrirChange={(a) => {}}
+                      aberto={abertoAtividade}
+                      onAbrirChange={(a) => { setAbertoAtividade(a); if (a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); setAbertoIntervalo(false); }}}
                     />
                   )}
               </div>
@@ -461,7 +470,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
           </div>
 
           {/* 4. Laboratorio (Only if aula) */}
-          {(tipoAula === 'aula' || tipoAula === 'pratica') && (
+          {(tipoAula === 'teorica' || tipoAula === 'pratica') && (
             <div>
               <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
                 4. Local do Laboratório (Opcional)

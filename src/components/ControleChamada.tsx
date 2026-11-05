@@ -16,10 +16,11 @@ interface Props {
   onRefresh: () => void;
   onEncerrarPrimeira: () => void;
   onEncerrarDefinitivo: () => void;
+  onAbrirSegunda: () => void;
 }
 
 export const ControleChamada: React.FC<Props> = ({ 
-  chamada, professor, presencas, alunos, atestados, turmaAlunos, onRefresh, onEncerrarPrimeira, onEncerrarDefinitivo 
+  chamada, professor, presencas, alunos, atestados, turmaAlunos, onRefresh, onEncerrarPrimeira, onEncerrarDefinitivo, onAbrirSegunda
 }) => {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -55,18 +56,18 @@ export const ControleChamada: React.FC<Props> = ({
 
   return (
     <div className="flex flex-wrap gap-2">
-        <button
-          onClick={handlePausar}
-          disabled={loading}
-          className={`flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-xs ${
-            chamada.pausada 
-              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-              : 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
-          } disabled:opacity-50`}
-        >
-          {chamada.pausada ? <Play size={14} /> : <Pause size={14} />}
-          {chamada.pausada ? 'Retomar' : 'Pausar'}
-        </button>
+      <button
+        onClick={handlePausar}
+        disabled={loading}
+        className={`flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-xs ${
+          chamada.pausada 
+            ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+            : 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
+        } disabled:opacity-50`}
+      >
+        {chamada.pausada ? <Play size={14} /> : <Pause size={14} />}
+        {chamada.pausada ? 'Retomar' : 'Pausar'}
+      </button>
 
       {isIntegral ? (
         <button
@@ -86,7 +87,24 @@ export const ControleChamada: React.FC<Props> = ({
             </button>
           )}
 
-          {(chamada.etapa === 'p2_aberta' || chamada.etapa === 'intervalo') && (
+          {chamada.etapa === 'intervalo' && (
+            <>
+              <button
+                onClick={onAbrirSegunda}
+                className="flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors"
+              >
+                <Play size={14} /> Abrir 2ª Chamada
+              </button>
+              <button
+                onClick={onEncerrarDefinitivo}
+                className="flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-xs bg-red-600 text-white shadow-md hover:bg-red-700 transition-colors"
+              >
+                <Lock size={14} /> Encerrar Aula
+              </button>
+            </>
+          )}
+
+          {chamada.etapa === 'p2_aberta' && (
             <button
               onClick={onEncerrarDefinitivo}
               className="flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-xs bg-red-600 text-white"

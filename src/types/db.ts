@@ -62,7 +62,7 @@ export interface Vinculo {
 
 export type TipoAtividade = 'teorica' | 'pratica' | 'prova';
 export type FormatoChamada = '1a_2a' | 'integral';
-export type TipoAulaChamada = 'aula' | 'atividade';
+export type TipoAulaChamada = 'teorica' | 'pratica' | 'atividade';
 export type PeriodoChamada = '1a' | '2a' | 'integral';
 export type EtapaChamada = 'p1_aberta' | 'intervalo' | 'p2_aberta' | 'encerrada';
 
