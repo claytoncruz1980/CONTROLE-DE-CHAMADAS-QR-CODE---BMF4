@@ -56,6 +56,18 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const activeChamada = chamadaAberta;
   const isAberta = activeChamada?.status === 'aberta';
 
+  useEffect(() => {
+    if (activeChamada) {
+      if (activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade') {
+        setPeriodo('integral');
+      } else if (activeChamada.etapa === 'p2_aberta') {
+        setPeriodo('2a');
+      } else if (activeChamada.etapa === 'p1_aberta') {
+        setPeriodo('1a');
+      }
+    }
+  }, [activeChamada?.id, activeChamada?.formato, activeChamada?.tipo_aula, activeChamada?.etapa]);
+
   // Turma alunos mapping
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos

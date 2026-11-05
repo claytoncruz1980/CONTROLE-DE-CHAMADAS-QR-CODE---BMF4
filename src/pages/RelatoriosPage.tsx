@@ -280,7 +280,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         horario,
         turma,
         disc,
-        c.titulo || c.categoria,
+        `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'})`,
         `${stats.presentesCount}/${stats.totalAlunos} (${stats.taxaPresenca.toFixed(0)}%)`,
         statusStr,
       ];
@@ -312,6 +312,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         Docente: prof,
         Categoria: c.categoria,
         'Tema / Título': c.titulo || '',
+        'Tipo de Aula': c.tipo_aula || '',
         'Total Alunos': stats.totalAlunos,
         Presentes: stats.presentesCount,
         Faltas: stats.faltasCount,

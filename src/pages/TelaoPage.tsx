@@ -73,16 +73,18 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   const turmaChamadas = chamadas.filter(c => c.status === 'aberta');
   const activeChamada = chamadas.find(c => c.id === chamadaId) || turmaChamadas[0];
 
-  // Sincroniza automaticamente o período com a etapa da chamada ativa
+  // Sincroniza automaticamente o período com a etapa ou formato da chamada ativa
   useEffect(() => {
     if (activeChamada) {
-      if (activeChamada.etapa === 'p2_aberta') {
+      if (activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade') {
+        setPeriodo('integral');
+      } else if (activeChamada.etapa === 'p2_aberta') {
         setPeriodo('2a');
       } else if (activeChamada.etapa === 'p1_aberta') {
         setPeriodo('1a');
       }
     }
-  }, [activeChamada?.etapa]);
+  }, [activeChamada?.id, activeChamada?.formato, activeChamada?.tipo_aula, activeChamada?.etapa]);
 
   const turmaObj = turmas.find(t => t.id === activeChamada?.turma_id);
   const discObj = disciplinas.find(d => d.id === activeChamada?.disciplina_id);

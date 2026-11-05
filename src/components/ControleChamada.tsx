@@ -25,6 +25,7 @@ export const ControleChamada: React.FC<Props> = ({
   const { toast } = useToast();
 
   if (!chamada || !professor) return null;
+  if (chamada.etapa === 'encerrada' || chamada.status === 'encerrada') return null;
 
   const isDono = chamada.professor_id === professor.id;
   const podeControlar = isDono || professor.papel === 'admin';
@@ -54,7 +55,6 @@ export const ControleChamada: React.FC<Props> = ({
 
   return (
     <div className="flex flex-wrap gap-2">
-      {chamada.etapa !== 'encerrada' && (
         <button
           onClick={handlePausar}
           disabled={loading}
@@ -67,7 +67,6 @@ export const ControleChamada: React.FC<Props> = ({
           {chamada.pausada ? <Play size={14} /> : <Pause size={14} />}
           {chamada.pausada ? 'Retomar' : 'Pausar'}
         </button>
-      )}
 
       {isIntegral ? (
         <button

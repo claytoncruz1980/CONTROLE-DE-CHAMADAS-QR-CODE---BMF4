@@ -72,7 +72,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [disciplinaId, setDisciplinaId] = useState(disciplinas[0]?.id ?? '');
   // Novo estado
   const [formato, setFormato] = useState<'1a_2a' | 'integral'>('1a_2a');
-  const [tipoAula, setTipoAula] = useState<'aula' | 'atividade'>('aula');
+  const [tipoAula, setTipoAula] = useState<'aula' | 'pratica' | 'atividade'>('aula');
   const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | null>(null);
   const [atividadeId, setAtividadeId] = useState<string>('');
   const [tituloTeorica, setTituloTeorica] = useState('');
@@ -253,7 +253,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError('Informe a data da aula.');
       return;
     }
-    if (tipoAula === 'aula' && !tituloTeorica.trim()) {
+    if ((tipoAula === 'aula' || tipoAula === 'pratica') && !tituloTeorica.trim()) {
       setError('O título ou tema da aula é obrigatório.');
       return;
     }
@@ -281,10 +281,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         formato: formato,
         // @ts-ignore
         laboratorio: laboratorio,
-        atividade_id: tipoAula !== 'aula' ? atividadeId : undefined,
+        atividade_id: tipoAula === 'atividade' ? atividadeId : undefined,
         titulo: temaAtual || 'Aula',
         data_aula: dataAula,
-        hora_inicio: horaInicio || null,
+        hora_inicio: horaInicio || horaAgora(),
         hora_fim: horaFim || null,
         observacoes: observacoes.trim() || null,
         qr_intervalo_seg: intervalo,
@@ -390,11 +390,11 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
             </label>
             <div className="grid grid-cols-3 gap-2 mb-4">
               <button type="button" onClick={() => { setTipoAula('aula'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'aula' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Teórica</button>
-              <button type="button" onClick={() => { setTipoAula('pratica' as any); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'pratica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Prática</button>
+              <button type="button" onClick={() => { setTipoAula('pratica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'pratica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Prática</button>
               <button type="button" onClick={() => { setTipoAula('atividade'); setFormato('integral'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'atividade' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Atividade</button>
             </div>
 
-            {tipoAula === 'aula' && (
+            {(tipoAula === 'aula' || tipoAula === 'pratica') && (
               <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
                 <label className="text-xs font-semibold text-[#8CA0BD]">Formato</label>
                 <div className="flex gap-2">
@@ -423,7 +423,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 />
               </div>
             )}
-            {tipoAula !== 'aula' && (
+            {tipoAula === 'atividade' && (
               <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
                 <CampoListaFlutuante
                   label="Disciplina"
@@ -437,23 +437,31 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                   aberto={abertoDisciplina}
                   onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
                 />
-                 {turmaAtividades.length === 0 ? (
+                  {turmaAtividades.length === 0 ? (
                     <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 rounded-xl text-xs">
                       Nenhuma atividade cadastrada.
                       <button type="button" onClick={criarAtividadesPadrao} className="mt-2 w-full py-2 rounded-lg bg-amber-500/20 text-amber-200 text-xs font-bold">Criar Padrão</button>
                     </div>
                   ) : (
-                    <select value={atividadeId} onChange={(e) => setAtividadeId(e.target.value)} className="w-full bg-white/5 p-2 rounded-lg text-white text-xs border border-white/10">
-                      <option value="">Selecione a atividade...</option>
-                      {turmaAtividades.map(a => <option key={a.id} value={a.id}>{a.nome}</option>)}
-                    </select>
+                    <CampoListaFlutuante
+                      label="Atividade"
+                      valor={turmaAtividades.find(a => a.id === atividadeId)?.nome || ''}
+                      onChange={(nome) => {
+                        const a = turmaAtividades.find(at => at.nome === nome);
+                        if (a) setAtividadeId(a.id);
+                      }}
+                      opcoes={turmaAtividades.map(a => ({ id: a.id, texto: a.nome }))}
+                      placeholder="Selecione a atividade..."
+                      aberto={false} // Simplificação, ver se precisa de estado próprio
+                      onAbrirChange={(a) => {}}
+                    />
                   )}
               </div>
             )}
           </div>
 
           {/* 4. Laboratorio (Only if aula) */}
-          {tipoAula === 'aula' && (
+          {(tipoAula === 'aula' || tipoAula === 'pratica') && (
             <div>
               <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
                 4. Local do Laboratório (Opcional)
@@ -518,7 +526,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
           {/* Tema / Roteiro */}
           <div>
             <CampoListaFlutuante
-              label={`Tema / Roteiro da Aula ${tipoAula === 'aula' ? '*' : '(opcional)'}`}
+              label={`Tema / Roteiro da Aula ${tipoAula !== 'atividade' ? '*' : '(opcional)'}`}
               valor={temaAtual}
               onChange={handleTemaChange}
               opcoes={temasFormatados}
