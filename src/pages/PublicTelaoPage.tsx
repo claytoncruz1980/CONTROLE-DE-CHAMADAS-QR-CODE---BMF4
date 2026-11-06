@@ -96,7 +96,7 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
               tipo_aula: (currentState as any).tipo_aula || ((currentState as any).categoria === 'atividade' ? 'atividade' : undefined),
               status: currentState.status,
               etapa: currentState.status_chamada,
-              pausada: false 
+              pausada: false
             } as Chamada}
             periodo={periodo}
             tamanho={450}

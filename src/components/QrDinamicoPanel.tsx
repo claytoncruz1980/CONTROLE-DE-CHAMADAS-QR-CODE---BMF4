@@ -129,7 +129,7 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           className="bg-white p-3 sm:p-4 rounded-2xl shadow-xl relative flex items-center justify-center overflow-hidden transition-all duration-300"
           style={{ width: tamanho, height: tamanho, maxWidth: '85vw', maxHeight: '85vw' }}
         >
-          {chamada.pausada || (chamada.etapa !== 'p1_aberta' && chamada.etapa !== 'p2_aberta') ? (
+          {chamada.pausada || (chamada.etapa !== 'p1_aberta' && chamada.etapa !== 'p2_aberta' && chamada.tipo_aula !== 'atividade') ? (
             <div className="absolute inset-0 z-20 bg-[#0F1B33]/95 flex items-center justify-center p-6 rounded-2xl backdrop-blur-sm">
               <div className="text-center space-y-3">
                 <Lock className="w-12 h-12 text-amber-500 mx-auto" />
