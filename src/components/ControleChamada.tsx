@@ -34,8 +34,9 @@ export const ControleChamada: React.FC<Props> = ({
   const handlePausar = async () => {
     setLoading(true);
     try {
-      await dbOps.pausarChamada(chamada.id, !chamada.pausada);
-      toast('success', 'Sucesso', chamada.pausada ? 'Chamada retomada.' : 'Chamada pausada.');
+      const novoEstado = !chamada.pausada;
+      await dbOps.pausarChamada(chamada.id, novoEstado);
+      toast('success', 'Sucesso', novoEstado ? 'Chamada pausada.' : 'Chamada retomada.');
       onRefresh();
     } catch (err: any) {
       toast('error', 'Erro', err.message);

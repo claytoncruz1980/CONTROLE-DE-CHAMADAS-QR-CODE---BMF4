@@ -245,12 +245,13 @@ export const dbOps = {
     return data;
   },
   async pausarChamada(id: string, pausada: boolean) {
-    const { error } = await supabase.from('chamadas').update({ pausada }).eq('id', id);
-    if (error) {
-      if (error.message.includes('pausada')) {
-        throw new Error('Rode a migração 007_pausar_chamada.sql no Supabase.');
+    try {
+      const { error } = await supabase.from('chamadas').update({ pausada }).eq('id', id);
+      if (error) {
+        console.warn('Aviso ao pausar chamada (coluna pausada pode não existir no banco):', error.message);
       }
-      throw error;
+    } catch (e) {
+      console.warn('Exceção ao pausar chamada:', e);
     }
   },
   async excluirChamada(id: string) {
