@@ -216,7 +216,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       throw err;
     }
   };
-  const temaAtual = (tipoAula === 'atividade' ? tema : tituloTeorica).trim();
+  const temaAtual = (tipoAula === 'atividade' || tipoAula === 'pratica' ? tema : tituloTeorica).trim();
   const handleDisciplinaChange = (nome: string) => {
     if (!nome) {
       setDisciplinaId('');

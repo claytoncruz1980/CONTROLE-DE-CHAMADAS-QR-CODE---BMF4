@@ -70,7 +70,9 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 2
       <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/40 text-[var(--color-primary)] font-bold text-xs uppercase tracking-wider mb-1">
         <span className="w-2 h-2 rounded-full bg-[var(--color-primary)] animate-pulse" />
         <span>
-          {periodo === 'integral' ? 'Chamada Integral' : periodo === '1a' ? '1ª Aula' : '2ª Aula'}
+          {chamada.tipo_aula === 'atividade' ? 'Atividade' : 
+           periodo === 'integral' ? 'Chamada Integral' : 
+           periodo === '1a' ? '1ª Aula' : '2ª Aula'}
         </span>
       </div>
 

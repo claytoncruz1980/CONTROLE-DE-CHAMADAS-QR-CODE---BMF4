@@ -280,7 +280,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         horario,
         turma,
         disc,
-        `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'} - ${c.formato || 'N/A'})`,
+        c.tipo_aula === 'atividade' ? `Atividade: ${c.titulo}` : `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'} - ${c.formato || 'N/A'})`,
         `${stats.presentesCount}/${stats.totalAlunos} (${stats.taxaPresenca.toFixed(0)}%)`,
         statusStr,
       ];
@@ -874,9 +874,9 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                             <span className="text-xs font-semibold text-white">
                               {disc?.nome || 'Disciplina'}
                             </span>
-                            {c.categoria && (
+                            {c.tipo_aula && (
                               <span className="text-[10px] font-semibold text-[#8CA0BD] uppercase px-2 py-0.5 rounded bg-white/5 border border-white/5">
-                                {c.categoria === 'pratica' ? (c.laboratorio ? `Prática (${c.laboratorio})` : 'Prática') : 'Teórica'}
+                                {c.tipo_aula === 'atividade' ? 'Atividade' : (c.tipo_aula === 'pratica' ? (c.laboratorio ? `Prática (${c.laboratorio})` : 'Prática') : 'Teórica')}
                               </span>
                             )}
                           </div>
