@@ -93,7 +93,10 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
               telao_key: telaoKey,
               qr_intervalo_seg: currentState.qr_intervalo_seg,
               hora_inicio: currentState.hora_inicio,
-              tipo_aula: (currentState as any).tipo_aula || ((currentState as any).categoria === 'atividade' ? 'atividade' : undefined)
+              tipo_aula: (currentState as any).tipo_aula || ((currentState as any).categoria === 'atividade' ? 'atividade' : undefined),
+              status: currentState.status,
+              etapa: currentState.status_chamada,
+              pausada: false 
             } as Chamada}
             periodo={periodo}
             tamanho={450}
