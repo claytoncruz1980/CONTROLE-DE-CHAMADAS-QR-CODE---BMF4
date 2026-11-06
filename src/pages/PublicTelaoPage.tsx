@@ -79,106 +79,38 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
   const perc = currentState.total_alunos > 0 ? Math.round((currentState.total_presentes / currentState.total_alunos) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] p-6 flex flex-col items-center justify-between">
-      <div className="max-w-6xl w-full flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-primary-2)] flex items-center justify-center shadow-lg">
-            <Tv className="w-6 h-6 text-[var(--color-bg-app)]" />
-          </div>
-          <div>
-            <div className="text-base font-bold">{currentState.turma_nome} • {currentState.disciplina_nome}</div>
-            <div className="text-sm text-[var(--color-primary)] font-semibold">{currentState.titulo}</div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4">
-          {networkError && (
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 text-xs">
-              <AlertCircle className="w-4 h-4" />
-              <span>Conexão instável (exibindo último estado)</span>
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 bg-[var(--color-surface)] p-1.5 rounded-2xl border border-white/10">
-            <button
-              onClick={() => setPeriodo('1a')}
-              className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${periodo === '1a' ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] shadow' : 'text-[#8CA0BD]'}`}
-            >
-              1ª Aula
-            </button>
-            <button
-              onClick={() => setPeriodo('2a')}
-              className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${periodo === '2a' ? 'bg-[var(--color-blue)] text-[var(--color-bg-app)] shadow' : 'text-[#8CA0BD]'}`}
-            >
-              2ª Aula
-            </button>
-            <button
-              onClick={() => setPeriodo('integral')}
-              className={`py-2 px-4 rounded-xl text-xs font-semibold transition-all ${periodo === 'integral' ? 'bg-[var(--color-orange)] text-[var(--color-bg-app)] shadow' : 'text-[#8CA0BD]'}`}
-            >
-              Integral
-            </button>
-          </div>
-
-          <button
-            onClick={handleFullscreen}
-            className="p-3 rounded-xl bg-[var(--color-surface)] border border-white/10 text-white hover:bg-white/5"
-            title="Tela Cheia"
-          >
-            <Maximize className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl w-full my-auto items-center">
-        {/* QR Card (Giant) */}
-        <div className="lg:col-span-2 bg-[var(--color-surface)] border-2 border-[var(--color-primary)] rounded-3xl p-8 shadow-2xl text-center space-y-6 flex flex-col items-center justify-center">
+    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] p-4 flex flex-col items-center justify-center">
+      <div className="w-full max-w-4xl flex flex-col items-center justify-center space-y-6">
+        {/* QR Card (Giant) - Now centered and isolated */}
+        <div className="w-full bg-[var(--color-surface)] border-2 border-[var(--color-primary)] rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6 flex flex-col items-center justify-center">
           <div className="inline-block px-4 py-1.5 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] font-bold text-sm uppercase tracking-wider">
             {periodo.toUpperCase()} AULA • AO VIVO
           </div>
 
           <QrDinamicoPanel
-            chamada={{ id: chamadaId, telao_key: telaoKey, qr_intervalo_seg: currentState.qr_intervalo_seg } as Chamada}
+            chamada={{
+              id: chamadaId,
+              telao_key: telaoKey,
+              qr_intervalo_seg: currentState.qr_intervalo_seg,
+              hora_inicio: currentState.hora_inicio,
+              tipo_aula: (currentState as any).tipo_aula || ((currentState as any).categoria === 'atividade' ? 'atividade' : undefined)
+            } as Chamada}
             periodo={periodo}
-            tamanho={360}
+            tamanho={450}
           />
 
-          <div className="text-sm text-[#8CA0BD]">
+          <div className="text-base text-[#8CA0BD]">
             Aponte a Câmera do Celular para registrar presença instantaneamente
           </div>
         </div>
 
-        {/* Counter and Live List */}
-        <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-2xl space-y-5 h-full flex flex-col justify-between">
-          <div>
-            <div className="text-xs uppercase font-semibold text-[#8CA0BD] tracking-wider mb-2">Presenças Confirmadas</div>
-            <div className="text-3xl font-extrabold text-[var(--color-primary)] font-mono">
-              {currentState.total_presentes} <span className="text-sm font-normal text-[#8CA0BD]">/ {currentState.total_alunos} ({perc}%)</span>
-            </div>
-            <div className="w-full bg-white/5 rounded-full h-3 mt-3 overflow-hidden">
-              <div className="bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] h-full transition-all duration-500" style={{ width: `${Math.min(perc, 100)}%` }} />
-            </div>
-          </div>
-
-          <div className="flex-1 space-y-2 mt-4">
-            <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider">Últimos Check-ins</div>
-            <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
-              {/* Live list placeholder or updates */}
-              <div className="bg-[var(--color-bg-header)] p-3 rounded-xl border border-white/5 text-xs flex items-center justify-between">
-                <span className="font-medium text-white">Sistema Anti-Fraude Ativo</span>
-                <CheckCircle className="w-4 h-4 text-emerald-400" />
-              </div>
-            </div>
-          </div>
-
-          <div className="text-center text-[10px] text-[#8CA0BD] pt-2 border-t border-white/5">
-            BMF4 • UNINOVE Medicina
-          </div>
+        {/* Period Selector (Essential for Telão control) */}
+        <div className="flex items-center gap-2 bg-[var(--color-surface)] p-2 rounded-2xl border border-white/10 shadow-lg">
+          <button onClick={() => setPeriodo('1a')} className={`py-2 px-6 rounded-xl text-sm font-semibold transition-all ${periodo === '1a' ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] shadow' : 'text-[#8CA0BD]'}`}>1ª Aula</button>
+          <button onClick={() => setPeriodo('2a')} className={`py-2 px-6 rounded-xl text-sm font-semibold transition-all ${periodo === '2a' ? 'bg-[var(--color-blue)] text-[var(--color-bg-app)] shadow' : 'text-[#8CA0BD]'}`}>2ª Aula</button>
+          <button onClick={() => setPeriodo('integral')} className={`py-2 px-6 rounded-xl text-sm font-semibold transition-all ${periodo === 'integral' ? 'bg-[var(--color-orange)] text-[var(--color-bg-app)] shadow' : 'text-[#8CA0BD]'}`}>Integral</button>
+          <button onClick={handleFullscreen} className="p-2 ml-2 rounded-xl bg-white/5 text-white hover:bg-white/10" title="Tela Cheia"><Maximize className="w-5 h-5" /></button>
         </div>
-      </div>
-
-      <div className="text-center text-xs text-[#8CA0BD] pt-4">
-        Sistema Anti-Fraude com Rotação Criptografada BMF4 • Presenças sincronizadas em tempo real
       </div>
     </div>
   );

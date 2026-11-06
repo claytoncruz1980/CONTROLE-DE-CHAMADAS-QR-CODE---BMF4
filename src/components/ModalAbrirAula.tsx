@@ -99,7 +99,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   useEffect(() => { setLocalDisciplinas(disciplinas); }, [disciplinas]);
   useEffect(() => { setLocalTemas(temasAula); }, [temasAula]);
 
-  // Reset ONLY on open
+  // Reset on open: garante que a data e o horário sejam sempre o momento exato da abertura da aula
   useEffect(() => {
     if (isOpen) {
       setTurmaId(selectedTurmaId);
@@ -110,6 +110,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setLaboratorio(null);
       setTituloTeorica('');
       setTema('');
+      setDataAula(dataHoje());
+      setHoraInicio(horaAgora());
+      setHoraFim('');
+      setIntervalo(60);
       setError(null);
     }
   }, [isOpen, selectedTurmaId, currentProfessor, disciplinas]);
@@ -517,18 +521,28 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
             </div>
             <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-                <Clock className="w-3.5 h-3.5" /> Início
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
+                  <Clock className="w-3.5 h-3.5 text-[var(--color-primary)]" /> Início
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setHoraInicio(horaAgora())}
+                  className="text-[10px] text-[var(--color-primary)] hover:underline font-bold"
+                  title="Atualizar para o horário atual"
+                >
+                  ↻ Agora
+                </button>
+              </div>
               <input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] font-mono" />
             </div>
             <div>
               <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
                 <Clock className="w-3.5 h-3.5" /> Término
               </label>
               <input type="time" value={horaFim} onChange={(e) => setHoraFim(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
+                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] font-mono" />
             </div>
           </div>
 
@@ -566,20 +580,19 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
           {/* QR Interval */}
           <div>
             <CampoListaFlutuante
-              label="Intervalo de Rotação do QR Code Dinâmico"
+              label="Intervalo de Rotação do QR Code Dinâmico (Recomendado: 60s ou 120s)"
               valor={`${intervalo} segundos`}
               onChange={(texto) => {
                 const val = parseInt(texto.split(' ')[0]);
                 if (!isNaN(val)) setIntervalo(val);
               }}
               opcoes={[
-                { id: '12', texto: '12 segundos' },
-                { id: '15', texto: '15 segundos' },
-                { id: '30', texto: '30 segundos' },
-                { id: '60', texto: '60 segundos' },
-                { id: '120', texto: '120 segundos' },
-                { id: '300', texto: '300 segundos' },
-                { id: '600', texto: '600 segundos' },
+                { id: '60', texto: '60 segundos (Padrão recomendado)' },
+                { id: '90', texto: '90 segundos (Estável para leitura)' },
+                { id: '120', texto: '120 segundos (Ideal para salas grandes / TV)' },
+                { id: '180', texto: '180 segundos (3 minutos)' },
+                { id: '300', texto: '300 segundos (5 minutos)' },
+                { id: '30', texto: '30 segundos (Rápido)' },
               ]}
               aberto={abertoIntervalo}
               onAbrirChange={(a) => { setAbertoIntervalo(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); }}}

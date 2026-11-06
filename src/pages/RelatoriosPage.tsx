@@ -74,6 +74,10 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   const [excluindo, setExcluindo] = useState(false);
   const [mensagemSucesso, setMensagemSucesso] = useState<string | null>(null);
   const [mensagemErro, setMensagemErro] = useState<string | null>(null);
+  
+  // Bulk selection
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkExcluindo, setBulkExcluindo] = useState(false);
 
   // Filtros originais da Frequência de Alunos (mantidos 100%)
   const [filtroAlerta, setFiltroAlerta] = useState(false);
@@ -240,22 +244,45 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
   // Exclusão de Relatório de Chamada
   const handleConfirmarExclusao = async () => {
-    if (!chamadaParaExcluir) return;
-    try {
-      setExcluindo(true);
-      setMensagemErro(null);
-      await dbOps.excluirChamada(chamadaParaExcluir.id);
-      setMensagemSucesso('Relatório de chamada excluído com sucesso!');
-      if (chamadaDetalhes?.id === chamadaParaExcluir.id) {
-        setChamadaDetalhes(null);
+    if (chamadaParaExcluir) {
+      try {
+        setExcluindo(true);
+        setMensagemErro(null);
+        await dbOps.excluirChamada(chamadaParaExcluir.id);
+        setMensagemSucesso('Relatório de chamada excluído com sucesso!');
+        if (chamadaDetalhes?.id === chamadaParaExcluir.id) {
+          setChamadaDetalhes(null);
+        }
+        setChamadaParaExcluir(null);
+        setSelectedIds(prev => {
+          const next = new Set(prev);
+          next.delete(chamadaParaExcluir.id);
+          return next;
+        });
+        setTimeout(() => setMensagemSucesso(null), 4000);
+      } catch (err: any) {
+        console.error('Erro ao excluir chamada:', err);
+        setMensagemErro(err.message || 'Erro ao excluir o relatório da chamada.');
+      } finally {
+        setExcluindo(false);
       }
-      setChamadaParaExcluir(null);
-      setTimeout(() => setMensagemSucesso(null), 4000);
-    } catch (err: any) {
-      console.error('Erro ao excluir chamada:', err);
-      setMensagemErro(err.message || 'Erro ao excluir o relatório da chamada.');
-    } finally {
-      setExcluindo(false);
+    } else if (selectedIds.size > 0) {
+      // Bulk Delete
+      try {
+        setBulkExcluindo(true);
+        setMensagemErro(null);
+        for (const id of selectedIds) {
+          await dbOps.excluirChamada(id);
+        }
+        setMensagemSucesso(`${selectedIds.size} relatórios excluídos com sucesso!`);
+        setSelectedIds(new Set());
+        setTimeout(() => setMensagemSucesso(null), 4000);
+      } catch (err: any) {
+        console.error('Erro ao excluir chamadas:', err);
+        setMensagemErro(err.message || 'Erro ao excluir os relatórios.');
+      } finally {
+        setBulkExcluindo(false);
+      }
     }
   };
 
@@ -797,10 +824,34 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
           ) : (
             <div className="space-y-4">
               <div className="bg-[var(--color-surface)] border border-white/10 rounded-2xl px-4 py-3 flex items-center justify-between text-xs text-[#8CA0BD] shadow-md">
-                <span>
-                  Apresentando <strong className="text-white">{chamadasFiltradas.length}</strong> {chamadasFiltradas.length === 1 ? 'relatório de chamada' : 'relatórios de chamadas'}
-                </span>
-                <span>Mais recentes primeiro</span>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.size > 0 && selectedIds.size === chamadasFiltradas.length}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedIds(new Set(chamadasFiltradas.map(c => c.id)));
+                      } else {
+                        setSelectedIds(new Set());
+                      }
+                    }}
+                    className="w-4 h-4 rounded border-white/20 bg-white/5 checked:bg-[var(--color-primary)] focus:ring-0"
+                  />
+                  <span>
+                    Apresentando <strong className="text-white">{chamadasFiltradas.length}</strong> {chamadasFiltradas.length === 1 ? 'relatório de chamada' : 'relatórios de chamadas'}
+                  </span>
+                </div>
+                {selectedIds.size > 0 && (
+                  <button
+                    onClick={() => handleConfirmarExclusao()}
+                    disabled={bulkExcluindo}
+                    className="flex items-center gap-1.5 text-red-400 hover:text-red-300 font-bold"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>{bulkExcluindo ? 'Excluindo...' : `Excluir Selecionados (${selectedIds.size})`}</span>
+                  </button>
+                )}
+                <span className="hidden sm:inline">Mais recentes primeiro</span>
               </div>
 
               {/* Grid de Cards de Relatórios */}
@@ -818,12 +869,27 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                   return (
                     <div
                       key={c.id}
-                      className={`bg-[var(--color-surface)] border rounded-3xl p-5 shadow-xl transition-all flex flex-col justify-between gap-4 hover:border-white/20 ${
+                      className={`relative bg-[var(--color-surface)] border rounded-3xl p-5 shadow-xl transition-all flex flex-col justify-between gap-4 hover:border-white/20 ${
                         isAberta ? 'border-emerald-500/30 ring-1 ring-emerald-500/20' : 'border-white/10'
                       }`}
                     >
+                      <div className="absolute top-5 right-5 z-10">
+                         <input
+                           type="checkbox"
+                           checked={selectedIds.has(c.id)}
+                           onChange={(e) => {
+                             setSelectedIds(prev => {
+                               const next = new Set(prev);
+                               if (e.target.checked) next.add(c.id);
+                               else next.delete(c.id);
+                               return next;
+                             });
+                           }}
+                           className="w-5 h-5 rounded border-white/20 bg-white/5 checked:bg-[var(--color-primary)] focus:ring-0"
+                         />
+                      </div>
                       {/* Topo do Card: Data, Horário e Badges */}
-                      <div className="space-y-3">
+                      <div className="space-y-3 pr-8">
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
                             {/* Dia e Horário em Destaque */}

@@ -274,20 +274,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={handleCopyLink}
-            className="py-2 px-3 rounded-xl bg-[var(--color-bg-header)] border border-white/10 text-xs text-[var(--color-primary)] hover:bg-white/5 flex items-center gap-1.5"
-          >
-            {copied ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Link Copiado!' : 'Link Modo Telão'}</span>
-          </button>
-          <button
-            onClick={handleEmailLink}
-            className="py-2 px-3 rounded-xl bg-[var(--color-bg-header)] border border-white/10 text-xs text-white hover:bg-white/5 flex items-center gap-1.5"
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Enviar por e-mail</span>
-          </button>
+
           <button
             onClick={onToggleSound}
             className={`p-2 rounded-xl border ${soundEnabled ? 'bg-[var(--color-primary)]/10 border-[var(--color-primary)]/30 text-[var(--color-primary)]' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'}`}
@@ -347,18 +334,19 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
       </div>
 
       {/* QR Display Card */}
-      <div className="bg-[var(--color-surface)] border-2 border-[var(--color-primary)] rounded-3xl p-8 shadow-2xl text-center space-y-6 max-w-lg mx-auto">
+      <div className="bg-[var(--color-surface)] border-2 border-[var(--color-primary)] rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6 max-w-xl mx-auto flex flex-col items-center">
         <div className="inline-block px-4 py-1.5 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] font-bold text-xs uppercase tracking-wider">
-          {periodo.toUpperCase()} AULA
+          {activeChamada.tipo_aula === 'atividade' ? 'ATIVIDADE' :
+           periodo === 'integral' ? 'CHAMADA INTEGRAL' : `${periodo.toUpperCase()} AULA`}
         </div>
-        <div className="text-sm font-semibold text-white">
+        <div className="text-base sm:text-lg font-bold text-white tracking-wide">
           {turmaObj?.nome} • {activeChamada.titulo || discObj?.nome}
         </div>
 
-        <QrDinamicoPanel chamada={activeChamada} periodo={periodo} tamanho={288} />
+        <QrDinamicoPanel chamada={activeChamada} periodo={periodo} tamanho={360} />
 
         <div className="text-xs text-[#8CA0BD]">
-          Aponte a Câmera do Celular • {periodo.toUpperCase()} Aula
+          Aponte a Câmera do Celular • {periodo === 'integral' ? 'Chamada Integral' : `${periodo.toUpperCase()} Aula`}
         </div>
       </div>
       
