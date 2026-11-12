@@ -167,6 +167,23 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
               <p className="text-xs text-[#8CA0BD] mt-1">Registro de presença</p>
             </div>
             
+            {alunaOutraTurma && (
+              <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3.5 rounded-xl text-xs space-y-2 text-left">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Aviso de Turma</span>
+                </div>
+                <p>{alunaOutraTurma.mensagem}</p>
+              </div>
+            )}
+
+            {errorMsg && (
+              <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs flex items-center gap-2 text-left">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
             {!token && (
               <button 
                 onClick={() => setShowScanner(true)}
