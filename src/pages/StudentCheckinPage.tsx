@@ -130,16 +130,6 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
     }
   }, [token, executarCheckin]);
 
-  useEffect(() => {
-    if (successMsg) {
-      const timer = setTimeout(() => {
-        setSuccessMsg(null);
-        setToken(undefined);
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successMsg]);
-
   const handleCheckinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     executarCheckin(ra);
@@ -149,9 +139,15 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
     <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex items-center justify-center p-6">
       <div className="max-w-md w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-8 shadow-2xl text-center space-y-6 relative">
         {successMsg ? (
-          <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center gap-3 animate-in fade-in zoom-in duration-300">
-            <CheckCircle className="w-8 h-8 text-emerald-400 flex-shrink-0 animate-bounce" />
-            <p className="text-emerald-300 text-sm font-medium">{successMsg}</p>
+          <div className="space-y-4 py-4">
+            <div className="w-20 h-20 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-inner">
+              <CheckCircle className="w-10 h-10 animate-bounce" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold text-white">Presença Registrada!</h2>
+              <p className="text-emerald-300 text-sm font-medium">{successMsg}</p>
+              <p className="text-xs text-[#8CA0BD] pt-4">Você já pode fechar esta aba ou janela.</p>
+            </div>
           </div>
         ) : showScanner ? (
           <div className="space-y-4">

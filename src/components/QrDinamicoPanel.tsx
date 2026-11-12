@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Clock, Sparkles, Mail, Copy } from 'lucide-react';
+import { Lock, Clock, Sparkles, Mail, Copy, Check } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { Chamada } from '../types/db';
@@ -38,20 +38,59 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
     return () => clearInterval(clockTimer);
   }, []);
 
-  const handleCopyLink = () => {
-    const publicLink = `${window.location.origin}/telao/${chamada.id}?k=${chamada.telao_key}`;
-    navigator.clipboard.writeText(publicLink);
-    alert('Link copiado!');
+  // ---- Enviar / copiar o link do telão (modo projeção) ----
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [copiado, setCopiado] = useState(false);
+  const [emailPara, setEmailPara] = useState<string>(() => {
+    try { return localStorage.getItem('bmf4_email_telao') || ''; } catch { return ''; }
+  });
+
+  // O link leva o período atual (?p=) para abrir já na aula certa
+  const montarLink = () =>
+    `${window.location.origin}/telao/${chamada.id}?k=${chamada.telao_key}&p=${periodo}`;
+  const assuntoEmail = () => `Telão BMF4 – ${chamada.titulo || 'Aula'}`;
+  const corpoEmail = () =>
+    `Link do telão com o QR Code da chamada:\n\n${montarLink()}\n\n` +
+    `1) Abra este link no computador da sala.\n` +
+    `2) Aperte F11 para tela cheia.\n` +
+    `3) Os alunos escaneiam o QR ou usam o código e a senha.`;
+
+  const lembrarEmail = () => {
+    try { localStorage.setItem('bmf4_email_telao', emailPara.trim()); } catch { /* sem armazenamento */ }
   };
 
-  const handleEmailLink = () => {
+  const abrirGmail = () => {
+    lembrarEmail();
+    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailPara.trim())}` +
+      `&su=${encodeURIComponent(assuntoEmail())}&body=${encodeURIComponent(corpoEmail())}`;
+    window.open(url, '_blank', 'noopener');
+    setMenuAberto(false);
+  };
+
+  const abrirOutlook = () => {
+    lembrarEmail();
+    const url = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(emailPara.trim())}` +
+      `&subject=${encodeURIComponent(assuntoEmail())}&body=${encodeURIComponent(corpoEmail())}`;
+    window.open(url, '_blank', 'noopener');
+    setMenuAberto(false);
+  };
+
+  const abrirProgramaEmail = () => {
+    lembrarEmail();
+    window.location.href = `mailto:${encodeURIComponent(emailPara.trim())}` +
+      `?subject=${encodeURIComponent(assuntoEmail())}&body=${encodeURIComponent(corpoEmail())}`;
+    setMenuAberto(false);
+  };
+
+  const handleCopyLink = async () => {
+    const link = montarLink();
     try {
-      const publicLink = `${window.location.origin}/telao/${chamada.id}?k=${chamada.telao_key}`;
-      const subject = encodeURIComponent(`Link Telão BMF4 - ${chamada.titulo || 'Aula'}`);
-      const body = encodeURIComponent(`Acesse o link do telão público para registrar presença:\n\n${publicLink}`);
-      window.location.href = `mailto:?subject=${subject}&body=${body}`;
-    } catch (e) {
-      console.warn('Erro ao abrir mailto:', e);
+      await navigator.clipboard.writeText(link);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      // navegador sem permissão de área de transferência: mostra o link para copiar à mão
+      window.prompt('Copie o link do telão:', link);
     }
   };
 
@@ -105,6 +144,10 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
     return () => clearInterval(t);
   }, [chamada.qr_intervalo_seg]);
 
+  // Só bloqueia o QR quando a chamada foi encerrada (status vem do banco: 'aberta' ou 'encerrada').
+  // A regra antiga por "etapa"/"tipo_aula" vinha do app anterior e escondia o QR em todas as chamadas.
+  const encerrada = Boolean(chamada.status) && chamada.status !== 'aberta';
+
   const horarioInicioStr = chamada.hora_inicio ? chamada.hora_inicio.slice(0, 5) : '--:--';
 
   return (
@@ -121,12 +164,12 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           className="bg-white p-3 sm:p-4 rounded-2xl shadow-xl relative flex items-center justify-center overflow-hidden transition-all duration-300"
           style={{ width: tamanho, height: tamanho, maxWidth: '85vw', maxHeight: '85vw' }}
         >
-          {pausada || (chamada.etapa !== 'p1_aberta' && chamada.etapa !== 'p2_aberta' && chamada.tipo_aula !== 'atividade') ? (
+          {pausada || encerrada ? (
             <div className="absolute inset-0 z-20 bg-[#0F1B33]/95 flex items-center justify-center p-6 rounded-2xl backdrop-blur-sm">
               <div className="text-center space-y-3">
                 <Lock className="w-12 h-12 text-amber-500 mx-auto" />
                 <div className="text-lg font-bold text-white">
-                  {pausada ? 'CHAMADA PAUSADA' : 'QR INDISPONÍVEL'}
+                  {pausada ? 'CHAMADA PAUSADA' : 'CHAMADA ENCERRADA'}
                 </div>
               </div>
             </div>
@@ -154,17 +197,50 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           onClick={handleCopyLink}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[10px] font-semibold hover:bg-white/10 hover:text-white transition-all"
         >
-          <Copy className="w-2.5 h-2.5" />
-          <span>Copiar Link</span>
+          {copiado ? <Check className="w-2.5 h-2.5 text-emerald-400" /> : <Copy className="w-2.5 h-2.5" />}
+          <span>{copiado ? 'Link copiado!' : 'Copiar Link'}</span>
         </button>
         <button
-          onClick={handleEmailLink}
+          onClick={() => setMenuAberto(v => !v)}
+          aria-expanded={menuAberto}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[10px] font-semibold hover:bg-white/10 hover:text-white transition-all"
         >
           <Mail className="w-2.5 h-2.5" />
           <span>Enviar Link</span>
         </button>
       </div>
+
+      {menuAberto && (
+        <div className="w-full max-w-sm bg-[#0B1730] border border-white/10 rounded-2xl p-3 space-y-2.5 text-left">
+          <label className="block text-[10px] uppercase tracking-wider text-[#8CA0BD] font-semibold">
+            Enviar para o e-mail
+          </label>
+          <input
+            type="email"
+            value={emailPara}
+            onChange={(e) => setEmailPara(e.target.value)}
+            placeholder="seu.email@exemplo.com"
+            className="w-full bg-[#152545] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={abrirGmail} className="py-2 rounded-xl bg-[var(--color-primary)] text-[#02081a] text-xs font-bold">
+              Abrir no Gmail
+            </button>
+            <button onClick={abrirOutlook} className="py-2 rounded-xl bg-sky-400 text-[#02081a] text-xs font-bold">
+              Abrir no Outlook
+            </button>
+          </div>
+          <button
+            onClick={abrirProgramaEmail}
+            className="w-full py-1.5 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:text-white"
+          >
+            Programa de e-mail do computador
+          </button>
+          <div className="text-[10px] text-[#8CA0BD]">
+            O e-mail abre já escrito; é só clicar em Enviar. O link funciona só enquanto a chamada estiver aberta.
+          </div>
+        </div>
+      )}
 
       {erro && <div className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl">{erro}</div>}
     </div>
