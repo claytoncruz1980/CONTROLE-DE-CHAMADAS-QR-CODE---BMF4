@@ -91,7 +91,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
               E-mail de Destino
             </label>
             <input
-              type="email5"
+              type="email"
               value={emailDestino}
               onChange={(e) => salvarEmail(e.target.value)}
               placeholder="professor@uninove.br"
@@ -99,9 +99,9 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
             />
           </div>
 
-          <div className="bg-[#0B1730] p-3 rounded-xl border border-white/5 text-xs text-[#8CA0BD] space-y-1">
-            <div><b>Assunto:</b> {assunto}</div>
-            <div className="truncate"><b>Link:</b> {publicLink}</div>
+          <div className="bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl text-xs text-amber-300 space-y-1">
+            <div className="font-bold">⚠️ Importante:</div>
+            <div>"Abrir no Gmail" cria o rascunho com o link. Você deve clicar em <b>Enviar</b> na aba do Gmail que abrir para que o e-mail seja entregue! Se preferir, use <b>Copiar link</b>.</div>
           </div>
 
           <div className="grid grid-cols-1 gap-2 pt-2">
@@ -109,7 +109,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
               onClick={handleGmail}
               className="w-full py-3 px-4 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white font-semibold text-xs flex items-center justify-between transition-all"
             >
-              <span>Abrir no Gmail</span>
+              <span>Abrir no Gmail (Lembre-se de clicar em Enviar)</span>
               <ExternalLink className="w-4 h-4 text-[#00BFA6]" />
             </button>
             <button
@@ -130,7 +130,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
               onClick={handleCopiar}
               className="w-full py-3 px-4 rounded-xl bg-[#00BFA6] text-[#02081a] font-bold text-xs flex items-center justify-between transition-all shadow-lg hover:opacity-95"
             >
-              <span>Copiar link e instruções</span>
+              <span>Copiar link e instruções (Recomendado)</span>
               <Copy className="w-4 h-4" />
             </button>
           </div>

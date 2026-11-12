@@ -2,7 +2,7 @@
  * Guarda SÓ a "casca" do app (HTML, JS, CSS, ícones) para abrir rápido e instalar.
  * NUNCA guarda dados: chamadas à API (/api) e ao Supabase passam direto pela rede,
  * assim nada de aula, aluno ou presença fica "congelado" no aparelho. */
-const VERSAO = 'bmf4-v10';
+const VERSAO = 'bmf4-v11';
 const CASCA = [
   '/',
   '/manifest.webmanifest',

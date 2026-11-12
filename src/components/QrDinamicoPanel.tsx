@@ -236,8 +236,8 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           >
             Programa de e-mail do computador
           </button>
-          <div className="text-[10px] text-[#8CA0BD]">
-            O e-mail abre já escrito; é só clicar em Enviar. O link funciona só enquanto a chamada estiver aberta.
+          <div className="text-[10px] text-amber-300 bg-amber-500/10 p-2 rounded-xl">
+            ⚠️ "Abrir no Gmail" cria o rascunho. Você deve clicar em <b>Enviar</b> na aba do Gmail que abrir!
           </div>
         </div>
       )}
