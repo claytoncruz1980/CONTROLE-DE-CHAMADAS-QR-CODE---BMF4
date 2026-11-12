@@ -39,6 +39,7 @@ create table if not exists public.alunos (
   nome text not null,
   email text,
   curso text,
+  device_id text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -715,6 +716,14 @@ begin
     return json_build_object('ok', false, 'mensagem', 'RA não encontrado no sistema.');
   end if;
 
+  if v_aluno.device_id is null then
+    if p_device_id is not null then
+       update public.alunos set device_id = p_device_id where id = v_aluno.id;
+    end if;
+  elsif v_aluno.device_id <> p_device_id then
+    return json_build_object('ok', false, 'mensagem', 'Este RA já está vinculado a outro dispositivo. Solicite ao professor a liberação.');
+  end if;
+
   if not exists (select 1 from public.turma_alunos
                  where turma_id = v_chamada.turma_id and aluno_id = v_aluno.id) then
     return json_build_object('ok', false, 'mensagem', 'Aluno não pertence à turma desta chamada.');
@@ -933,5 +942,21 @@ begin
   );
 end;
 $$;
+
+create or replace function public.liberar_dispositivo_aluno(p_aluno_id uuid)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  if not public.eh_professor_ativo() then
+    raise exception 'Sem permissão';
+  end if;
+  update public.alunos set device_id = null where id = p_aluno_id;
+  return json_build_object('ok', true, 'mensagem', 'Dispositivo liberado com sucesso.');
+end;
+$$;
+
 
 -- 7) Realtime já cobre a tabela chamadas; nada a fazer.

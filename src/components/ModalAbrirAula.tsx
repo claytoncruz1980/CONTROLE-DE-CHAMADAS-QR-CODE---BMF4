@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Turma, Disciplina, Professor, Atividade, Vinculo, TemaAula, Chamada } from '../types/db';
 import { dbOps } from '../data/repository';
-import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock, AlertCircle } from 'lucide-react';
+import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock, AlertCircle, CheckCircle, Mail } from 'lucide-react';
 import { CampoListaFlutuante } from './CampoListaFlutuante';
+import { EmailShareModal } from './EmailShareModal';
 
 function dataHoje(): string {
   const d = new Date();
@@ -46,7 +47,7 @@ interface ModalAbrirAulaProps {
     hora_fim?: string | null;
     observacoes?: string | null;
     qr_intervalo_seg: number;
-  }) => Promise<void>;
+  }) => Promise<Chamada | void>;
 }
 
 export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
@@ -70,7 +71,6 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [turmaId, setTurmaId] = useState(selectedTurmaId || (turmas[0]?.id ?? ''));
   const [professorId, setProfessorId] = useState(currentProfessor?.id ?? '');
   const [disciplinaId, setDisciplinaId] = useState(disciplinas[0]?.id ?? '');
-  // Novo estado
   const [formato, setFormato] = useState<'1a_2a' | 'integral'>('1a_2a');
   const [tipoAula, setTipoAula] = useState<'teorica' | 'pratica' | 'atividade'>('teorica');
   const [laboratorio, setLaboratorio] = useState<'anatomia' | 'histologia' | null>(null);
@@ -85,7 +85,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [criandoAtividades, setCriandoAtividades] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showMenuTema, setShowMenuTema] = useState(false);
+
+  const [chamadaRecemAberta, setChamadaRecemAberta] = useState<Chamada | null>(null);
+  const [showEmailModal, setShowEmailModal] = useState(false);
+
   const [abertoDisciplina, setAbertoDisciplina] = useState(false);
   const [abertoTema, setAbertoTema] = useState(false);
   const [abertoProfessor, setAbertoProfessor] = useState(false);
@@ -95,11 +98,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const [localDisciplinas, setLocalDisciplinas] = useState<Disciplina[]>(disciplinas);
   const [localTemas, setLocalTemas] = useState<TemaAula[]>(temasAula);
 
-  // Initialize and keep in sync
   useEffect(() => { setLocalDisciplinas(disciplinas); }, [disciplinas]);
   useEffect(() => { setLocalTemas(temasAula); }, [temasAula]);
 
-  // Reset on open: garante que a data e o horário sejam sempre o momento exato da abertura da aula
   useEffect(() => {
     if (isOpen) {
       setTurmaId(selectedTurmaId);
@@ -115,6 +116,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setHoraFim('');
       setIntervalo(60);
       setError(null);
+      setChamadaRecemAberta(null);
     }
   }, [isOpen, selectedTurmaId, currentProfessor, disciplinas]);
 
@@ -132,13 +134,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
   if (!isOpen) return null;
 
-  const isAdmin = currentProfessor?.papel === 'admin';
   const turmaAtividades = atividades
     .filter(a => a.turma_id === turmaId)
     .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
-
-  // Disciplinas já filtradas no useMemo acima
-  const disciplinaOpcoesFinal = disciplinaOpcoes;
 
   const disciplinaOpcoesFormatadas = disciplinaOpcoes.map(d => ({ id: d.id, texto: d.nome }));
   const temasFormatados = localTemas.map(t => ({ id: t.id, texto: t.titulo }));
@@ -148,7 +146,6 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setError(null);
       const nomeFormatado = nome.trim().replace(/\s+/g, ' ');
       if (!nomeFormatado) return;
-
       const existente = localDisciplinas.find(
         d => d.nome.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') ===
              nomeFormatado.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -157,13 +154,9 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         setDisciplinaId(existente.id);
         return;
       }
-
       const nova = await dbOps.criarDisciplina({ nome: nomeFormatado });
       if (nova?.id) {
-        setLocalDisciplinas(prev => {
-          if (prev.some(d => d.id === nova.id)) return prev;
-          return [...prev, nova];
-        });
+        setLocalDisciplinas(prev => [...prev, nova]);
         setDisciplinaId(nova.id);
         onRecarregar();
       }
@@ -220,6 +213,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       throw err;
     }
   };
+
   const temaAtual = (tipoAula === 'atividade' || tipoAula === 'pratica' ? tema : tituloTeorica).trim();
   const handleDisciplinaChange = (nome: string) => {
     if (!nome) {
@@ -231,13 +225,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   };
   
   const handleTemaChange = (texto: string) => {
-    console.log('handleTemaChange called with:', texto, 'tipoAula:', tipoAula);
     if (tipoAula === 'teorica') {
       setTituloTeorica(texto);
-      console.log('setTituloTeorica called');
     } else {
       setTema(texto);
-      console.log('setTema called');
     }
   };
 
@@ -285,7 +276,6 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         disciplina_id: disciplinaId,
         professor_id: professorId,
         categoria: tipoAula === 'teorica' ? 'teorica' : 'pratica',
-        // Mapeamento dos novos campos
         // @ts-ignore
         tipo_aula: tipoAula,
         // @ts-ignore
@@ -300,9 +290,12 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
         observacoes: observacoes.trim() || null,
         qr_intervalo_seg: intervalo,
       };
-      console.log('Payload de abertura de aula:', payload);
-      await onAbrirAula(payload as any);
-      onClose();
+      const res = await onAbrirAula(payload as any);
+      if (res && (res as Chamada).id) {
+        setChamadaRecemAberta(res as Chamada);
+      } else {
+        onClose();
+      }
     } catch (err: any) {
       console.error('Erro ao abrir aula:', err);
       setError(err.message || 'Erro ao abrir chamada.');
@@ -310,8 +303,6 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setLoading(false);
     }
   };
-
-
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -332,294 +323,338 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} id="formAbrirAula" className="p-6 space-y-6 overflow-y-auto flex-1">
-          {chamadaAbertaNestaTurma && (
-            <div className="bg-red-500/25 border-2 border-red-500 p-4 rounded-2xl space-y-3 animate-pulse shadow-2xl">
-              <div className="flex items-center gap-2 text-red-300 font-black text-xs uppercase tracking-wider">
-                <AlertCircle className="w-5 h-5 shrink-0 text-red-400" />
-                <span>Atenção: Aula já aberta nesta turma</span>
-              </div>
-              <p className="text-xs text-white leading-relaxed font-semibold">
-                A turma selecionada possui a chamada ativa <b>"{chamadaAbertaNestaTurma.titulo || 'Aula'}"</b>. Cada turma só pode ter uma chamada aberta por vez.
-              </p>
-              <div className="flex items-center gap-2 pt-1 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onContinuarChamada(chamadaAbertaNestaTurma.id);
-                    onClose();
-                  }}
-                  className="py-2.5 px-4 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md hover:bg-emerald-400 transition-colors"
-                >
-                  <Tv className="w-4 h-4" /> Aceder / Projetar no Telão
-                </button>
-              </div>
+        {chamadaRecemAberta ? (
+          <div className="p-8 text-center space-y-6 my-auto">
+            <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto">
+              <CheckCircle className="w-8 h-8" />
             </div>
-          )}
-
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs">
-              {error}
+            <div className="space-y-2">
+              <h3 className="text-xl font-bold text-white">Chamada aberta com sucesso!</h3>
+              <p className="text-sm text-[#8CA0BD]">Chamada aberta. Enviar o link por e-mail?</p>
             </div>
-          )}
-
-          {/* 1. Professor */}
-          <div>
-            <CampoListaFlutuante
-              label="1. Professor / Docente Responsável *"
-              valor={professores.find(p => p.id === professorId)?.nome || ''}
-              onChange={(nome) => {
-                const p = professores.find(pr => pr.nome === nome);
-                if (p) setProfessorId(p.id);
-              }}
-              opcoes={professores.map(p => ({ id: p.id, texto: p.nome }))}
-              aberto={abertoProfessor}
-              onAbrirChange={(a) => { setAbertoProfessor(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoTurma(false); setAbertoIntervalo(false); }}}
-              placeholder="Selecione o professor..."
-            />
-          </div>
-
-          {/* 2. Turma */}
-          <div>
-            <CampoListaFlutuante
-              label="2. Turma de Medicina BMF4 *"
-              valor={turmas.find(t => t.id === turmaId)?.nome || ''}
-              onChange={(nome) => {
-                const t = turmas.find(tr => tr.nome === nome.split(' - ')[0]);
-                if (t) setTurmaId(t.id);
-              }}
-              opcoes={turmas.sort((a, b) => a.nome.localeCompare(b.nome)).map(t => ({ id: t.id, texto: `${t.nome} - ${t.semestre}` }))}
-              aberto={abertoTurma}
-              onAbrirChange={(a) => { setAbertoTurma(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoIntervalo(false); }}}
-              placeholder="Selecione a turma..."
-            />
-          </div>
-
-          {/* 3. Tipo de Aula */}
-          <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              3. Tipo de Aula *
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
-              <button type="button" onClick={() => { setTipoAula('teorica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'teorica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Teórica</button>
-              <button type="button" onClick={() => { setTipoAula('pratica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'pratica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Prática</button>
-              <button type="button" onClick={() => { setTipoAula('atividade'); setFormato('integral'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'atividade' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Atividade</button>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+              <button
+                onClick={() => setShowEmailModal(true)}
+                className="py-3 px-6 rounded-xl bg-[#00BFA6] text-[#02081a] font-bold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-95"
+              >
+                <Mail className="w-4 h-4" />
+                <span>Enviar por E-mail</span>
+              </button>
+              <button
+                onClick={onClose}
+                className="py-3 px-6 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm"
+              >
+                Ir para o Telão
+              </button>
             </div>
 
-            {(tipoAula === 'teorica' || tipoAula === 'pratica') && (
-              <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
-                <label className="text-xs font-semibold text-[#8CA0BD]">Formato</label>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setFormato('1a_2a')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${formato === '1a_2a' ? 'bg-emerald-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>1ª e 2ª Aula</button>
-                  <button type="button" onClick={() => setFormato('integral')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${formato === 'integral' ? 'bg-emerald-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Integral</button>
-                </div>
-                
-                <label className="text-xs font-semibold text-[#8CA0BD]">Laboratório (Opcional)</label>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setLaboratorio('anatomia')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === 'anatomia' ? 'bg-amber-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Anatomia</button>
-                  <button type="button" onClick={() => setLaboratorio('histologia')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === 'histologia' ? 'bg-amber-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Histologia</button>
-                  <button type="button" onClick={() => setLaboratorio(null)} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === null ? 'bg-gray-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Nenhum</button>
-                </div>
-
-                <CampoListaFlutuante
-                  label="Disciplina"
-                  valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
-                  onChange={handleDisciplinaChange}
-                  opcoes={disciplinaOpcoesFormatadas}
-                  onCadastrar={cadastrarDisciplina}
-                  onExcluir={excluirDisciplina}
-                  obrigatorio
-                  placeholder="Selecione..."
-                  aberto={abertoDisciplina}
-                  onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
-                />
-              </div>
+            {showEmailModal && chamadaRecemAberta && (
+              <EmailShareModal
+                isOpen={showEmailModal}
+                onClose={() => {
+                  setShowEmailModal(false);
+                  onClose();
+                }}
+                chamada={chamadaRecemAberta}
+                turmaNome={turmas.find(t => t.id === chamadaRecemAberta.turma_id)?.nome}
+                disciplinaNome={disciplinas.find(d => d.id === chamadaRecemAberta.disciplina_id)?.nome}
+                periodo="1a"
+                currentEmail={currentProfessor?.email}
+              />
             )}
-            {tipoAula === 'atividade' && (
-              <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
-                <CampoListaFlutuante
-                  label="Disciplina"
-                  valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
-                  onChange={handleDisciplinaChange}
-                  opcoes={disciplinaOpcoesFormatadas}
-                  onCadastrar={cadastrarDisciplina}
-                  onExcluir={excluirDisciplina}
-                  obrigatorio
-                  placeholder="Selecione..."
-                  aberto={abertoDisciplina}
-                  onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
-                />
-                  {turmaAtividades.length === 0 ? (
-                    <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 rounded-xl text-xs">
-                      Nenhuma atividade cadastrada.
-                      <button type="button" onClick={criarAtividadesPadrao} className="mt-2 w-full py-2 rounded-lg bg-amber-500/20 text-amber-200 text-xs font-bold">Criar Padrão</button>
-                    </div>
-                  ) : (
-                    <CampoListaFlutuante
-                      label="Atividade"
-                      valor={turmaAtividades.find(a => a.id === atividadeId)?.nome || ''}
-                      onChange={(nome) => {
-                        const a = turmaAtividades.find(at => at.nome === nome);
-                        if (a) setAtividadeId(a.id);
+          </div>
+        ) : (
+          <>
+            {/* Form Body */}
+            <form onSubmit={handleSubmit} id="formAbrirAula" className="p-6 space-y-6 overflow-y-auto flex-1">
+              {chamadaAbertaNestaTurma && (
+                <div className="bg-red-500/25 border-2 border-red-500 p-4 rounded-2xl space-y-3 animate-pulse shadow-2xl">
+                  <div className="flex items-center gap-2 text-red-300 font-black text-xs uppercase tracking-wider">
+                    <AlertCircle className="w-5 h-5 shrink-0 text-red-400" />
+                    <span>Atenção: Aula já aberta nesta turma</span>
+                  </div>
+                  <p className="text-xs text-white leading-relaxed font-semibold">
+                    A turma selecionada possui a chamada ativa <b>"{chamadaAbertaNestaTurma.titulo || 'Aula'}"</b>. Cada turma só pode ter uma chamada aberta por vez.
+                  </p>
+                  <div className="flex items-center gap-2 pt-1 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onContinuarChamada(chamadaAbertaNestaTurma.id);
+                        onClose();
                       }}
-                      opcoes={turmaAtividades.map(a => ({ id: a.id, texto: a.nome }))}
-                      placeholder="Selecione a atividade..."
-                      aberto={abertoAtividade}
-                      onAbrirChange={(a) => { setAbertoAtividade(a); if (a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); setAbertoIntervalo(false); }}}
-                    />
-                  )}
-              </div>
-            )}
-          </div>
+                      className="py-2.5 px-4 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md hover:bg-emerald-400 transition-colors"
+                    >
+                      <Tv className="w-4 h-4" /> Aceder / Projetar no Telão
+                    </button>
+                  </div>
+                </div>
+              )}
 
-          {/* 4. Laboratorio (Only if aula) */}
-          {(tipoAula === 'teorica' || tipoAula === 'pratica') && (
-            <div>
-              <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-                4. Local do Laboratório (Opcional)
-              </label>
-              <div className="grid grid-cols-3 gap-2.5">
-                <div
-                  onClick={() => setLaboratorio('anatomia')}
-                  className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
-                    laboratorio === 'anatomia' ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
-                  }`}
-                >
-                  <Heart className="w-5 h-5 mx-auto mb-1 text-amber-400" />
-                  <div className="text-xs font-bold">Lab. Anatomia</div>
+              {error && (
+                <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3.5 rounded-xl text-xs">
+                  {error}
                 </div>
-                <div
-                  onClick={() => setLaboratorio('histologia')}
-                  className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
-                    laboratorio === 'histologia' ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
-                  }`}
-                >
-                  <Microscope className="w-5 h-5 mx-auto mb-1 text-amber-400" />
-                  <div className="text-xs font-bold">Lab. Histologia</div>
-                </div>
-                <div
-                  onClick={() => setLaboratorio(null)}
-                  className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
-                    laboratorio === null ? 'bg-gray-600/20 border-gray-500 text-white ring-1 ring-gray-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
-                  }`}
-                >
-                  <Layers className="w-5 h-5 mx-auto mb-1 text-gray-400" />
-                  <div className="text-xs font-bold">Nenhum</div>
-                </div>
-              </div>
-            </div>
-          )}
+              )}
 
-          {/* Data e horário */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-                <CalendarDays className="w-3.5 h-3.5" /> Data da Aula
-              </label>
-              <input type="date" value={dataAula} onChange={(e) => setDataAula(e.target.value)} required
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                  <Clock className="w-3.5 h-3.5 text-[var(--color-primary)]" /> Início
+              {/* 1. Professor */}
+              <div>
+                <CampoListaFlutuante
+                  label="1. Professor / Docente Responsável *"
+                  valor={professores.find(p => p.id === professorId)?.nome || ''}
+                  onChange={(nome) => {
+                    const p = professores.find(pr => pr.nome === nome);
+                    if (p) setProfessorId(p.id);
+                  }}
+                  opcoes={professores.map(p => ({ id: p.id, texto: p.nome }))}
+                  aberto={abertoProfessor}
+                  onAbrirChange={(a) => { setAbertoProfessor(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoTurma(false); setAbertoIntervalo(false); }}}
+                  placeholder="Selecione o professor..."
+                />
+              </div>
+
+              {/* 2. Turma */}
+              <div>
+                <CampoListaFlutuante
+                  label="2. Turma de Medicina BMF4 *"
+                  valor={turmas.find(t => t.id === turmaId)?.nome || ''}
+                  onChange={(nome) => {
+                    const t = turmas.find(tr => tr.nome === nome.split(' - ')[0]);
+                    if (t) setTurmaId(t.id);
+                  }}
+                  opcoes={turmas.sort((a, b) => a.nome.localeCompare(b.nome)).map(t => ({ id: t.id, texto: `${t.nome} - ${t.semestre}` }))}
+                  aberto={abertoTurma}
+                  onAbrirChange={(a) => { setAbertoTurma(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoIntervalo(false); }}}
+                  placeholder="Selecione a turma..."
+                />
+              </div>
+
+              {/* 3. Tipo de Aula */}
+              <div>
+                <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                  3. Tipo de Aula *
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setHoraInicio(horaAgora())}
-                  className="text-[10px] text-[var(--color-primary)] hover:underline font-bold"
-                  title="Atualizar para o horário atual"
-                >
-                  ↻ Agora
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+                  <button type="button" onClick={() => { setTipoAula('teorica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'teorica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Teórica</button>
+                  <button type="button" onClick={() => { setTipoAula('pratica'); setFormato('1a_2a'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'pratica' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Aula Prática</button>
+                  <button type="button" onClick={() => { setTipoAula('atividade'); setFormato('integral'); }} className={`py-2 px-3 rounded-lg text-xs font-bold ${tipoAula === 'atividade' ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-bg-header)] text-[#8CA0BD]'}`}>Atividade</button>
+                </div>
+
+                {(tipoAula === 'teorica' || tipoAula === 'pratica') && (
+                  <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
+                    <label className="text-xs font-semibold text-[#8CA0BD]">Formato</label>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setFormato('1a_2a')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${formato === '1a_2a' ? 'bg-emerald-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>1ª e 2ª Aula</button>
+                      <button type="button" onClick={() => setFormato('integral')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${formato === 'integral' ? 'bg-emerald-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Integral</button>
+                    </div>
+                    
+                    <label className="text-xs font-semibold text-[#8CA0BD]">Laboratório (Opcional)</label>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setLaboratorio('anatomia')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === 'anatomia' ? 'bg-amber-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Anatomia</button>
+                      <button type="button" onClick={() => setLaboratorio('histologia')} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === 'histologia' ? 'bg-amber-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Histologia</button>
+                      <button type="button" onClick={() => setLaboratorio(null)} className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold ${laboratorio === null ? 'bg-gray-600 text-white' : 'bg-white/5 text-[#8CA0BD]'}`}>Nenhum</button>
+                    </div>
+
+                    <CampoListaFlutuante
+                      label="Disciplina"
+                      valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
+                      onChange={handleDisciplinaChange}
+                      opcoes={disciplinaOpcoesFormatadas}
+                      onCadastrar={cadastrarDisciplina}
+                      onExcluir={excluirDisciplina}
+                      obrigatorio
+                      placeholder="Selecione..."
+                      aberto={abertoDisciplina}
+                      onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
+                    />
+                  </div>
+                )}
+                {tipoAula === 'atividade' && (
+                  <div className="space-y-4 bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
+                    <CampoListaFlutuante
+                      label="Disciplina"
+                      valor={localDisciplinas.find(d => d.id === disciplinaId)?.nome || ''}
+                      onChange={handleDisciplinaChange}
+                      opcoes={disciplinaOpcoesFormatadas}
+                      onCadastrar={cadastrarDisciplina}
+                      onExcluir={excluirDisciplina}
+                      obrigatorio
+                      placeholder="Selecione..."
+                      aberto={abertoDisciplina}
+                      onAbrirChange={(a) => { setAbertoDisciplina(a); if (a) setAbertoTema(false); }}
+                    />
+                      {turmaAtividades.length === 0 ? (
+                        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 rounded-xl text-xs">
+                          Nenhuma atividade cadastrada.
+                          <button type="button" onClick={criarAtividadesPadrao} className="mt-2 w-full py-2 rounded-lg bg-amber-500/20 text-amber-200 text-xs font-bold">Criar Padrão</button>
+                        </div>
+                      ) : (
+                        <CampoListaFlutuante
+                          label="Atividade"
+                          valor={turmaAtividades.find(a => a.id === atividadeId)?.nome || ''}
+                          onChange={(nome) => {
+                            const a = turmaAtividades.find(at => at.nome === nome);
+                            if (a) setAtividadeId(a.id);
+                          }}
+                          opcoes={turmaAtividades.map(a => ({ id: a.id, texto: a.nome }))}
+                          placeholder="Selecione a atividade..."
+                          aberto={abertoAtividade}
+                          onAbrirChange={(a) => { setAbertoAtividade(a); if (a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); setAbertoIntervalo(false); }}}
+                        />
+                      )}
+                  </div>
+                )}
               </div>
-              <input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] font-mono" />
+
+              {/* 4. Laboratorio (Only if aula) */}
+              {(tipoAula === 'teorica' || tipoAula === 'pratica') && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                    4. Local do Laboratório (Opcional)
+                  </label>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div
+                      onClick={() => setLaboratorio('anatomia')}
+                      className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
+                        laboratorio === 'anatomia' ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
+                      }`}
+                    >
+                      <Heart className="w-5 h-5 mx-auto mb-1 text-amber-400" />
+                      <div className="text-xs font-bold">Lab. Anatomia</div>
+                    </div>
+                    <div
+                      onClick={() => setLaboratorio('histologia')}
+                      className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
+                        laboratorio === 'histologia' ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
+                      }`}
+                    >
+                      <Microscope className="w-5 h-5 mx-auto mb-1 text-amber-400" />
+                      <div className="text-xs font-bold">Lab. Histologia</div>
+                    </div>
+                    <div
+                      onClick={() => setLaboratorio(null)}
+                      className={`p-3 rounded-2xl cursor-pointer border text-center transition-all ${
+                        laboratorio === null ? 'bg-gray-600/20 border-gray-500 text-white ring-1 ring-gray-500' : 'bg-[var(--color-bg-header)] border-white/5 text-[#8CA0BD]'
+                      }`}
+                    >
+                      <Layers className="w-5 h-5 mx-auto mb-1 text-gray-400" />
+                      <div className="text-xs font-bold">Nenhum</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Data e horário */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                    <CalendarDays className="w-3.5 h-3.5" /> Data da Aula
+                  </label>
+                  <input type="date" value={dataAula} onChange={(e) => setDataAula(e.target.value)} required
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]" />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
+                      <Clock className="w-3.5 h-3.5 text-[var(--color-primary)]" /> Início
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setHoraInicio(horaAgora())}
+                      className="text-[10px] text-[var(--color-primary)] hover:underline font-bold"
+                      title="Atualizar para o horário atual"
+                    >
+                      ↻ Agora
+                    </button>
+                  </div>
+                  <input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)}
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] font-mono" />
+                </div>
+                <div>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                    <Clock className="w-3.5 h-3.5" /> Término
+                  </label>
+                  <input type="time" value={horaFim} onChange={(e) => setHoraFim(e.target.value)}
+                    className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] font-mono" />
+                </div>
+              </div>
+
+              {/* Tema / Roteiro */}
+              <div>
+                <CampoListaFlutuante
+                  label={`Tema / Roteiro da Aula ${tipoAula !== 'atividade' ? '*' : '(opcional)'}`}
+                  valor={temaAtual}
+                  onChange={handleTemaChange}
+                  opcoes={temasFormatados}
+                  onCadastrar={salvarTema}
+                  onExcluir={excluirTema}
+                  onLimparTodos={limparTemas}
+                  permitirTextoLivre
+                  placeholder="Ex: Anatomia Topográfica & Dissecação"
+                  aberto={abertoTema}
+                  onAbrirChange={(a) => { setAbertoTema(a); if (a) setAbertoDisciplina(false); }}
+                />
+              </div>
+
+              {/* Observações */}
+              <div>
+                <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
+                  Observações / Biossegurança (opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={observacoes}
+                  onChange={(e) => setObservacoes(e.target.value)}
+                  placeholder="Orientações de biossegurança, materiais ou avisos para a aula"
+                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
+                />
+              </div>
+
+              {/* QR Interval */}
+              <div>
+                <CampoListaFlutuante
+                  label="Intervalo de Rotação do QR Code Dinâmico (Recomendado: 60s ou 120s)"
+                  valor={`${intervalo} segundos`}
+                  onChange={(texto) => {
+                    const val = parseInt(texto.split(' ')[0]);
+                    if (!isNaN(val)) setIntervalo(val);
+                  }}
+                  opcoes={[
+                    { id: '60', texto: '60 segundos (Padrão recomendado)' },
+                    { id: '90', texto: '90 segundos (Estável para leitura)' },
+                    { id: '120', texto: '120 segundos (Ideal para salas grandes / TV)' },
+                    { id: '180', texto: '180 segundos (3 minutos)' },
+                    { id: '300', texto: '300 segundos (5 minutos)' },
+                    { id: '30', texto: '30 segundos (Rápido)' },
+                  ]}
+                  aberto={abertoIntervalo}
+                  onAbrirChange={(a) => { setAbertoIntervalo(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); }}}
+                  placeholder="Selecione o intervalo..."
+                />
+              </div>
+            </form>
+
+            {/* Footer fixed */}
+            <div className="p-6 border-t border-white/10 bg-[var(--color-bg-header)] rounded-b-3xl shrink-0 flex gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-3 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium hover:bg-white/10 transition-colors text-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="formAbrirAula"
+                disabled={loading}
+                className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold shadow-lg hover:opacity-95 transition-opacity text-sm flex items-center justify-center gap-2"
+              >
+                <Tv className="w-4 h-4" />
+                {loading ? 'Abrindo...' : 'Iniciar Chamada e Abrir Telão'}
+              </button>
             </div>
-            <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-                <Clock className="w-3.5 h-3.5" /> Término
-              </label>
-              <input type="time" value={horaFim} onChange={(e) => setHoraFim(e.target.value)}
-                className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)] font-mono" />
-            </div>
-          </div>
-
-          {/* Tema / Roteiro */}
-          <div>
-            <CampoListaFlutuante
-              label={`Tema / Roteiro da Aula ${tipoAula !== 'atividade' ? '*' : '(opcional)'}`}
-              valor={temaAtual}
-              onChange={handleTemaChange}
-              opcoes={temasFormatados}
-              onCadastrar={salvarTema}
-              onExcluir={excluirTema}
-              onLimparTodos={limparTemas}
-              permitirTextoLivre
-              placeholder="Ex: Anatomia Topográfica & Dissecação"
-              aberto={abertoTema}
-              onAbrirChange={(a) => { setAbertoTema(a); if (a) setAbertoDisciplina(false); }}
-            />
-          </div>
-
-          {/* Observações */}
-          <div>
-            <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-              Observações / Biossegurança (opcional)
-            </label>
-            <textarea
-              rows={2}
-              value={observacoes}
-              onChange={(e) => setObservacoes(e.target.value)}
-              placeholder="Orientações de biossegurança, materiais ou avisos para a aula"
-              className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
-            />
-          </div>
-
-          {/* QR Interval */}
-          <div>
-            <CampoListaFlutuante
-              label="Intervalo de Rotação do QR Code Dinâmico (Recomendado: 60s ou 120s)"
-              valor={`${intervalo} segundos`}
-              onChange={(texto) => {
-                const val = parseInt(texto.split(' ')[0]);
-                if (!isNaN(val)) setIntervalo(val);
-              }}
-              opcoes={[
-                { id: '60', texto: '60 segundos (Padrão recomendado)' },
-                { id: '90', texto: '90 segundos (Estável para leitura)' },
-                { id: '120', texto: '120 segundos (Ideal para salas grandes / TV)' },
-                { id: '180', texto: '180 segundos (3 minutos)' },
-                { id: '300', texto: '300 segundos (5 minutos)' },
-                { id: '30', texto: '30 segundos (Rápido)' },
-              ]}
-              aberto={abertoIntervalo}
-              onAbrirChange={(a) => { setAbertoIntervalo(a); if(a) { setAbertoDisciplina(false); setAbertoTema(false); setAbertoProfessor(false); setAbertoTurma(false); }}}
-              placeholder="Selecione o intervalo..."
-            />
-          </div>
-        </form>
-
-        {/* Footer fixed */}
-        <div className="p-6 border-t border-white/10 bg-[var(--color-bg-header)] rounded-b-3xl shrink-0 flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-medium hover:bg-white/10 transition-colors text-sm"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            form="formAbrirAula"
-            disabled={loading}
-            className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] font-bold shadow-lg hover:opacity-95 transition-opacity text-sm flex items-center justify-center gap-2"
-          >
-            <Tv className="w-4 h-4" />
-            {loading ? 'Abrindo...' : 'Iniciar Chamada e Abrir Telão'}
-          </button>
-        </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -336,7 +336,8 @@ begin
     'codigo', v_chamada.codigo,
     'pin', public.pin_dinamico(v_chamada.id, p_periodo, v_janela),
     'periodo', p_periodo,
-    'status_chamada', v_chamada.status
+    'status_chamada', v_chamada.status,
+    'pausada', v_chamada.pausada
   );
 end;
 $$;

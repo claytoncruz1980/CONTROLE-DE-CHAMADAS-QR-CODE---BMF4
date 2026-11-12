@@ -9,6 +9,7 @@ import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useToast } from '../components/ToastProvider';
+import { EmailShareModal } from '../components/EmailShareModal';
 
 interface TelaoPageProps {
   chamadaId?: string;
@@ -45,6 +46,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 }) => {
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [showRaScanner, setShowRaScanner] = useState(false);
+  const [showEmailModal, setShowEmailModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isConnected, setIsConnected] = useState(true);
 
@@ -118,15 +120,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleEmailLink = () => {
-    try {
-      const subject = encodeURIComponent(`Link Telão BMF4 - ${discObj?.nome || 'Aula'}`);
-      const body = encodeURIComponent(`Acesse o link do telão público para registrar presença:\n\n${publicLink}`);
-      window.location.href = `mailto:?subject=${subject}&body=${body}`;
-    } catch (e) {
-      console.warn('Erro ao abrir mailto:', e);
-    }
-  };
+  // Email share modal state handled via showEmailModal
 
   const { confirmar } = useConfirm();
   const { toast } = useToast();
@@ -282,6 +276,14 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
           <button
+            onClick={() => setShowEmailModal(true)}
+            className="py-2 px-3.5 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5"
+            title="Enviar link por e-mail"
+          >
+            <Mail className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+            <span>Enviar por E-mail</span>
+          </button>
+          <button
             onClick={handleFullscreen}
             className="p-2 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] border border-[var(--color-primary)] hover:opacity-90"
             title="Modo Tela Cheia"
@@ -394,7 +396,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
                 <div key={alunoId} className="flex items-center justify-between bg-[var(--color-bg-header)] p-3 rounded-xl border border-white/5 text-xs">
                   <div className="font-medium text-white">{aluno?.nome || 'Aluno'} <span className="text-[#8CA0BD] font-mono">({aluno?.ra})</span></div>
                   <div className={`font-bold capitalize ${pRecord?.status === 'presente' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {pRecord?.status} ({pRecord?.origem})
+                    {pRecord?.status} ({pRecord?.origem} {pRecord?.created_at && `- ${new Date(pRecord.created_at).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}`})
                   </div>
                 </div>
               );
@@ -402,6 +404,18 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
           )}
         </div>
       </div>
+
+      {activeChamada && (
+        <EmailShareModal
+          isOpen={showEmailModal}
+          onClose={() => setShowEmailModal(false)}
+          chamada={activeChamada}
+          turmaNome={turmaObj?.nome}
+          disciplinaNome={discObj?.nome}
+          periodo={periodo}
+          currentEmail={currentProfessor?.email}
+        />
+      )}
     </div>
   );
 };

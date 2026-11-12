@@ -68,12 +68,20 @@ function MainContainerContent({
   checkinToken: string | null;
   telaoKeyParam: string | null;
 }) {
-  if (path.startsWith('/telao/') && telaoKeyParam) {
+  if (path.startsWith('/telao/')) {
     const parts = path.split('/');
     const cId = parts[2];
+    const searchParams = new URLSearchParams(window.location.search);
+    const key = telaoKeyParam || searchParams.get('k');
     return (
       <div className="bg-[#02081a] min-h-screen">
-        <PublicTelaoPage chamadaId={cId} telaoKey={telaoKeyParam} />
+        {cId && key ? (
+          <PublicTelaoPage chamadaId={cId} telaoKey={key} />
+        ) : (
+          <div className="flex items-center justify-center min-h-screen text-white">
+            URL de projeção inválida ou incompleta.
+          </div>
+        )}
       </div>
     );
   }
@@ -491,6 +499,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
       handleSelectTurma(payload.turma_id);
     }
     setActiveTab('telao');
+    return novaChamada;
   };
 
   return (

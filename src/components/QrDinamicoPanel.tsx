@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Clock, Sparkles, Mail } from 'lucide-react';
+import { Lock, Clock, Sparkles, Mail, Copy } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { Chamada } from '../types/db';
@@ -19,6 +19,7 @@ interface Props {
  * e leitura instantânea estável em câmeras Android/iOS/Google Lens sem sumir ou engasgar.
  */
 export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 360 }) => {
+  const [pausada, setPausada] = useState<boolean>(Boolean(chamada.pausada));
   const [qrSvg, setQrSvg] = useState<string>('');
   const [segundos, setSegundos] = useState<number>(chamada.qr_intervalo_seg || 60);
   const [erro, setErro] = useState<string | null>(null);
@@ -27,11 +28,21 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
   const gerandoRef = useRef(false);
 
   useEffect(() => {
+    setPausada(Boolean(chamada.pausada));
+  }, [chamada.pausada]);
+
+  useEffect(() => {
     const clockTimer = setInterval(() => {
       setHoraAtual(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     }, 1000);
     return () => clearInterval(clockTimer);
   }, []);
+
+  const handleCopyLink = () => {
+    const publicLink = `${window.location.origin}/telao/${chamada.id}?k=${chamada.telao_key}`;
+    navigator.clipboard.writeText(publicLink);
+    alert('Link copiado!');
+  };
 
   const handleEmailLink = () => {
     try {
@@ -60,6 +71,9 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
         if (!vivo || !data) return;
         setErro(null);
         setSegundos(data.segundos_restantes);
+        if (typeof data.pausada === 'boolean') {
+          setPausada(data.pausada);
+        }
 
         if (data.token && data.token !== ultimoToken.current) {
           ultimoToken.current = data.token;
@@ -82,7 +96,7 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
     };
 
     buscar();
-    const iv = setInterval(buscar, 3000);
+    const iv = setInterval(buscar, 8000);
     return () => { vivo = false; clearInterval(iv); };
   }, [chamada.id, chamada.telao_key, periodo]);
 
@@ -94,30 +108,8 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
   const horarioInicioStr = chamada.hora_inicio ? chamada.hora_inicio.slice(0, 5) : '--:--';
 
   return (
-    <div className="flex flex-col items-center text-center space-y-4 w-full">
-      {/* Horário da Chamada + Relógio em Tempo Real */}
-      <div className="flex items-center justify-center gap-2.5 px-4 py-2 rounded-2xl bg-[var(--color-bg-header)] border border-white/10 text-xs shadow-md flex-wrap">
-        <div className="flex items-center gap-1.5 text-amber-400 font-semibold font-mono">
-          <Clock className="w-3.5 h-3.5 text-amber-400" />
-          <span>Início: <strong className="text-white">{horarioInicioStr}</strong></span>
-        </div>
-        <span className="text-white/20">•</span>
-        <div className="flex items-center gap-1.5 text-[var(--color-primary)] font-mono font-bold">
-          <span className="w-2 h-2 rounded-full bg-[var(--color-primary)] animate-pulse" />
-          <span>Hora Certa: {horaAtual}</span>
-        </div>
-      </div>
-
-      {/* Badge do Tipo de Aula / Período */}
-      <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/40 text-[var(--color-primary)] font-bold text-xs uppercase tracking-wider">
-        <span className="w-2 h-2 rounded-full bg-[var(--color-primary)] animate-pulse" />
-        <span>
-          {chamada.tipo_aula === 'atividade' ? 'Atividade' : 
-           periodo === 'integral' ? 'Chamada Integral' : 
-           periodo === '1a' ? '1ª Aula' : '2ª Aula'}
-        </span>
-      </div>
-
+    <div id="qr-dinamico-panel" className="flex flex-col items-center justify-center text-center space-y-6 w-full py-4">
+      
       {/* Container Moderno do QR Code com Canto Alvo e Fundo Branco Puro */}
       <div className="relative p-2 rounded-3xl bg-gradient-to-b from-white/10 to-transparent border border-white/10 shadow-2xl">
         <div className="absolute top-0 left-0 w-5 h-5 border-t-2 border-l-2 border-[var(--color-primary)] rounded-tl-xl pointer-events-none" />
@@ -129,15 +121,12 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           className="bg-white p-3 sm:p-4 rounded-2xl shadow-xl relative flex items-center justify-center overflow-hidden transition-all duration-300"
           style={{ width: tamanho, height: tamanho, maxWidth: '85vw', maxHeight: '85vw' }}
         >
-          {chamada.pausada || (chamada.etapa !== 'p1_aberta' && chamada.etapa !== 'p2_aberta' && chamada.tipo_aula !== 'atividade') ? (
+          {pausada || (chamada.etapa !== 'p1_aberta' && chamada.etapa !== 'p2_aberta' && chamada.tipo_aula !== 'atividade') ? (
             <div className="absolute inset-0 z-20 bg-[#0F1B33]/95 flex items-center justify-center p-6 rounded-2xl backdrop-blur-sm">
               <div className="text-center space-y-3">
                 <Lock className="w-12 h-12 text-amber-500 mx-auto" />
                 <div className="text-lg font-bold text-white">
-                  {chamada.pausada ? 'CHAMADA PAUSADA' : 'QR INDISPONÍVEL'}
-                </div>
-                <div className="text-xs text-[#8CA0BD]">
-                  {chamada.etapa === 'intervalo' ? 'Aguardando 2ª chamada...' : 'Novos registros bloqueados.'}
+                  {pausada ? 'CHAMADA PAUSADA' : 'QR INDISPONÍVEL'}
                 </div>
               </div>
             </div>
@@ -151,25 +140,28 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           ) : (
             <div className="flex flex-col items-center justify-center text-slate-400 text-sm gap-2">
               <div className="w-8 h-8 rounded-full border-2 border-slate-300 border-t-[var(--color-primary)] animate-spin" />
-              <span className="text-xs font-medium">Carregando QR...</span>
+              <span className="text-xs font-medium">Carregando...</span>
             </div>
           )}
         </div>
       </div>
 
-      <div className="flex items-center justify-center gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold">
-          <Sparkles className="w-3 h-3 text-emerald-400" />
-          <span>Leitura rápida</span>
-        </span>
-        <span className="inline-block px-3 py-1 rounded-full bg-[var(--color-bg-app)] border border-white/10 text-[11px] font-mono text-[var(--color-primary)]">
+      <div className="flex items-center justify-center gap-2 flex-wrap mt-2">
+        <span className="inline-block px-2 py-0.5 rounded-full bg-[var(--color-bg-app)] border border-white/10 text-[10px] font-mono text-[var(--color-primary)]">
           ↺ Atualiza em {segundos}s
         </span>
         <button
-          onClick={handleEmailLink}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:bg-white/10 hover:text-white transition-all"
+          onClick={handleCopyLink}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[10px] font-semibold hover:bg-white/10 hover:text-white transition-all"
         >
-          <Mail className="w-3 h-3" />
+          <Copy className="w-2.5 h-2.5" />
+          <span>Copiar Link</span>
+        </button>
+        <button
+          onClick={handleEmailLink}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[10px] font-semibold hover:bg-white/10 hover:text-white transition-all"
+        >
+          <Mail className="w-2.5 h-2.5" />
           <span>Enviar Link</span>
         </button>
       </div>

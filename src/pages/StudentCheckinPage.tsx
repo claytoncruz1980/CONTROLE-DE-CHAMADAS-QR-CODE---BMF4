@@ -24,6 +24,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
   const [alunaOutraTurma, setAlunaOutraTurma] = useState<{ ra: string; nome?: string; mensagem?: string } | null>(null);
   const autoExecutadoRef = useRef(false);
 
+  // Success message now requires manual close, handled by explicit button
   const executarCheckin = useCallback(async (raParaEnviar: string, tokenParaEnviar?: string) => {
     const raLimpo = (raParaEnviar || '').trim();
     if (!raLimpo) {
@@ -79,8 +80,8 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
         localStorage.setItem('bmf4_aluno_nome', data.nome_aluno);
         setNomeAluno(data.nome_aluno);
       }
-      setDispositivoVinculado(true);
-      setSuccessMsg(`Presença registrada com sucesso, ${data.nome_aluno || 'Estudante'}!`);
+    setDispositivoVinculado(true);
+      setSuccessMsg(`Presença registrada com sucesso!`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Erro ao registrar presença.');
     } finally {
@@ -129,34 +130,30 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
     }
   }, [token, executarCheckin]);
 
+  useEffect(() => {
+    if (successMsg) {
+      const timer = setTimeout(() => {
+        setSuccessMsg(null);
+        setToken(undefined);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [successMsg]);
+
   const handleCheckinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     executarCheckin(ra);
   };
 
-  const handleLimparVinculo = () => {
-    localStorage.removeItem('bmf4_aluno_ra');
-    localStorage.removeItem('bmf4_aluno_nome');
-    setRa('');
-    setNomeAluno('');
-    setDispositivoVinculado(false);
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setAlunaOutraTurma(null);
-  };
-
-  const handleConfirmarOutraTurma = () => {
-    if (!alunaOutraTurma) return;
-    localStorage.setItem('bmf4_aluno_ra', alunaOutraTurma.ra);
-    setDispositivoVinculado(true);
-    setSuccessMsg(`Presença confirmada como aluno visitante (${alunaOutraTurma.nome || alunaOutraTurma.ra})!`);
-    setAlunaOutraTurma(null);
-  };
-
   return (
     <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex items-center justify-center p-6">
       <div className="max-w-md w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-8 shadow-2xl text-center space-y-6 relative">
-        {showScanner ? (
+        {successMsg ? (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center gap-3 animate-in fade-in zoom-in duration-300">
+            <CheckCircle className="w-8 h-8 text-emerald-400 flex-shrink-0 animate-bounce" />
+            <p className="text-emerald-300 text-sm font-medium">{successMsg}</p>
+          </div>
+        ) : showScanner ? (
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <h2 className="text-lg font-bold">Scanner BMF4</h2>

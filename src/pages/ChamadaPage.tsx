@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Turma, Disciplina, Professor, Chamada, Aluno, Presenca, Atividade, Atestado } from '../types/db';
 import { dbOps } from '../data/repository';
-import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search } from 'lucide-react';
+import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search, Mail } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { LerRaPanel } from '../components/LerRaPanel';
 import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
+import { EmailShareModal } from '../components/EmailShareModal';
 
 interface ChamadaPageProps {
   turmas: Turma[];
@@ -26,6 +27,7 @@ interface ChamadaPageProps {
 }
 
 export const ChamadaPage: React.FC<ChamadaPageProps> = ({
+  turmas,
   selectedTurmaId,
   disciplinas,
   professores,
@@ -44,6 +46,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showRaScanner, setShowRaScanner] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [showEmailModal, setShowEmailModal] = useState(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -376,6 +379,14 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <Tv className="w-3.5 h-3.5" />
                       <span>Telão</span>
                     </button>
+                    <button
+                      onClick={() => setShowEmailModal(true)}
+                      className="py-2 px-3.5 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                      title="Enviar link por e-mail"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-[#00BFA6]" />
+                      <span>Enviar por E-mail</span>
+                    </button>
                   </div>
 
 
@@ -603,6 +614,18 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         </div>
 
       </div>
+
+      {activeChamada && (
+        <EmailShareModal
+          isOpen={showEmailModal}
+          onClose={() => setShowEmailModal(false)}
+          chamada={activeChamada}
+          turmaNome={turmas.find(t => t.id === activeChamada.turma_id)?.nome}
+          disciplinaNome={disciplinas.find(d => d.id === activeChamada.disciplina_id)?.nome}
+          periodo={periodo}
+          currentEmail={currentProfessor?.email}
+        />
+      )}
     </div>
   );
 };

@@ -248,7 +248,7 @@ export const dbOps = {
     try {
       const { error } = await supabase.from('chamadas').update({ pausada }).eq('id', id);
       if (error) {
-        console.warn('Aviso ao pausar chamada (coluna pausada pode não existir no banco):', error.message);
+        console.warn('Aviso ao pausar chamada:', error.message);
       }
     } catch (e) {
       console.warn('Exceção ao pausar chamada:', e);
@@ -475,9 +475,8 @@ export const dbOps = {
   },
 
   async desvincularDispositivo(aluno_id: string) {
-    const { error } = await supabase.from('aluno_dispositivos').delete().eq('aluno_id', aluno_id);
-    if (error) {
-      console.warn('Aviso ao desvincular dispositivo:', error);
-    }
+    const { data, error } = await supabase.rpc('liberar_dispositivo_aluno', { p_aluno_id: aluno_id });
+    if (error) throw error;
+    return data;
   }
 };
