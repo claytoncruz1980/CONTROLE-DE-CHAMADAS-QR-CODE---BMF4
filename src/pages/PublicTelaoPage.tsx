@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { Lock, Maximize, RefreshCw } from 'lucide-react';
+import { Lock, Maximize, RefreshCw, CheckCircle } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { Chamada } from '../types/db';
-import { TelaoPage } from './TelaoPage';
 
 interface PublicTelaoPageProps {
   chamadaId: string;
@@ -21,7 +20,47 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
   const [loading, setLoading] = useState(true);
   const [networkError, setNetworkError] = useState(false);
   const [showControls, setShowControls] = useState(true);
+  const [ultimoCheckin, setUltimoCheckin] = useState<{ nome: string; ra: string; horario: string } | null>(null);
+  const [recentCheckins, setRecentCheckins] = useState<Array<{ nome: string; ra: string; horario: string }>>([]);
   const controlsTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Realtime subscription for live check-in confirmations on projection screen
+  useEffect(() => {
+    const channel = supabase.channel(`public:presencas:telao:${chamadaId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'presencas', filter: `chamada_id=eq.${chamadaId}` },
+        async (payload: any) => {
+          try {
+            const { data: alunoData } = await supabase
+              .from('alunos')
+              .select('nome, ra')
+              .eq('id', payload.new.aluno_id)
+              .maybeSingle();
+
+            if (alunoData) {
+              const item = {
+                nome: alunoData.nome,
+                ra: alunoData.ra,
+                horario: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+              };
+              setUltimoCheckin(item);
+              setRecentCheckins(prev => [item, ...prev.slice(0, 4)]);
+              setTimeout(() => {
+                setUltimoCheckin(null);
+              }, 4500);
+            }
+          } catch (e) {
+            console.warn('Erro ao buscar aluno no realtime:', e);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [chamadaId]);
 
   // Auto-hide period selector after 3s of mouse inactivity
   useEffect(() => {
@@ -127,7 +166,6 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
     );
   }
 
-  // Calculate QR size based on window dimensions
   const qrSize = Math.min(window.innerWidth * 0.65, window.innerHeight * 0.55, 480);
 
   return (
@@ -137,6 +175,17 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
       }}
       className="min-h-screen bg-[#02081a] text-[#E6EDF7] p-4 flex flex-col justify-between select-none relative overflow-hidden"
     >
+      {/* Live Check-in Notification Banner on Projection Screen */}
+      {ultimoCheckin && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-slate-950 px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border-2 border-white/20">
+          <CheckCircle className="w-7 h-7 shrink-0 text-slate-950" />
+          <div>
+            <div className="font-black text-sm uppercase tracking-wider">Presença Confirmada!</div>
+            <div className="text-xs font-semibold">{ultimoCheckin.nome} (RA: {ultimoCheckin.ra}) • {ultimoCheckin.horario}</div>
+          </div>
+        </div>
+      )}
+
       {/* Top Bar */}
       <div className="flex items-center justify-between border-b border-white/10 pb-3 px-2">
         <div className="flex items-center gap-3">
@@ -204,6 +253,16 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
             </div>
           </div>
         </div>
+
+        {recentCheckins.length > 0 && (
+          <div className="bg-[#0F1B33]/90 border border-emerald-500/30 px-5 py-2.5 rounded-2xl text-xs flex items-center gap-3 max-w-md mx-auto shadow-xl">
+            <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 animate-bounce" />
+            <div className="truncate text-left">
+              <div className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">Última Presença Confirmada</div>
+              <div className="font-bold text-white">{recentCheckins[0].nome} <span className="text-[#8CA0BD] font-normal">(RA: {recentCheckins[0].ra}) • {recentCheckins[0].horario}</span></div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Footer */}

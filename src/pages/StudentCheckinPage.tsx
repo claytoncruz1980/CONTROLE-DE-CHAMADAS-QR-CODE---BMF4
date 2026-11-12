@@ -144,9 +144,11 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
               <CheckCircle className="w-10 h-10 animate-bounce" />
             </div>
             <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-white">Presença Registrada!</h2>
-              <p className="text-emerald-300 text-sm font-medium">{successMsg}</p>
-              <p className="text-xs text-[#8CA0BD] pt-4">Você já pode fechar esta aba ou janela.</p>
+              <h2 className="text-2xl font-black text-white">Presença Registrada!</h2>
+              {nomeAluno && <div className="text-lg font-bold text-emerald-400">{nomeAluno}</div>}
+              {ra && <div className="text-xs font-mono text-[#8CA0BD]">RA: {ra}</div>}
+              <p className="text-emerald-300 text-sm font-medium pt-1">{successMsg}</p>
+              <p className="text-xs text-[#8CA0BD] pt-4">Tudo certo! Você já pode fechar esta aba ou janela.</p>
             </div>
           </div>
         ) : showScanner ? (
