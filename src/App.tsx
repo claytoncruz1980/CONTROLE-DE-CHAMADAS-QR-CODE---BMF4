@@ -102,13 +102,18 @@ function MainContainer() {
   const [showSplash, setShowSplash] = useState(true);
   return (
     <>
-      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
-      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[radial-gradient(ellipse_at_top,#0a1a3a_0%,#02081a_55%,#01040d_100%)]">
-        <NeuralBackground opacity={0.22} animado={false} />
-      </div>
-      <div className="relative z-10">
-        <PainelDocente />
-      </div>
+      {showSplash ? (
+        <SplashScreen onComplete={() => setShowSplash(false)} />
+      ) : (
+        <>
+          <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[radial-gradient(ellipse_at_top,#0a1a3a_0%,#02081a_55%,#01040d_100%)]">
+            <NeuralBackground opacity={0.22} animado={false} />
+          </div>
+          <div className="relative z-10">
+            <PainelDocente />
+          </div>
+        </>
+      )}
     </>
   );
 }
