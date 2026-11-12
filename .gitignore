@@ -2,9 +2,15 @@ node_modules/
 build/
 dist/
 coverage/
+.vercel/
 .DS_Store
 *.log
 .env*
 !.env.example
 .aistudio/
+public/assets/aistudio/
 server.js
+*.zip
+*.tar.gz
+test.png
+test.svg

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Copy, ExternalLink, X } from 'lucide-react';
 import { Chamada } from '../types/db';
+import { useToast } from './ToastProvider';
 
 interface EmailShareModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
   periodo = '1a',
   currentEmail = '',
 }) => {
+  const { toast } = useToast();
   const [emailDestino, setEmailDestino] = useState('');
 
   useEffect(() => {
@@ -61,9 +63,13 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
     onClose();
   };
 
-  const handleCopiar = () => {
-    navigator.clipboard.writeText(`${corpo}\n\nLink direto: ${publicLink}`);
-    alert('Link e instruções copiados para a área de transferência!');
+  const handleCopiar = async () => {
+    try {
+      await navigator.clipboard.writeText(`${corpo}\n\nLink direto: ${publicLink}`);
+      toast('success', 'Link Copiado', 'Link e instruções copiados para a área de transferência.');
+    } catch {
+      toast('info', 'Copiar Link', 'Selecione e copie o link manualmente.');
+    }
     onClose();
   };
 

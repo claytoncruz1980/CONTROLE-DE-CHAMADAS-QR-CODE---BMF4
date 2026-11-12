@@ -29,8 +29,10 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
     const channel = supabase.channel(`public:presencas:telao:${chamadaId}`)
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'presencas', filter: `chamada_id=eq.${chamadaId}` },
+        { event: '*', schema: 'public', table: 'presencas', filter: `chamada_id=eq.${chamadaId}` },
         async (payload: any) => {
+          if (payload.eventType === 'DELETE') return;
+          if (payload.new?.status !== 'presente') return;
           try {
             const { data: alunoData } = await supabase
               .from('alunos')
@@ -131,7 +133,17 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
   useEffect(() => {
     fetchState();
     const interval = setInterval(fetchState, 5000);
-    return () => clearInterval(interval);
+    const handleOnline = () => fetchState();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') fetchState();
+    };
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [chamadaId, telaoKey, periodo]);
 
   const handleFullscreen = () => {

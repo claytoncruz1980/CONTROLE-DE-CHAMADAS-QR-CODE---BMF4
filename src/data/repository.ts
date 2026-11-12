@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   Professor, Disciplina, Turma, Aluno, TurmaAluno, Vinculo,
@@ -57,8 +57,16 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id', colunas
     const [data, setData] = useState<T[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    const lastFetchRef = useRef<number>(0);
+    const inFlightRef = useRef<boolean>(false);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (force = false) => {
+      const now = Date.now();
+      if (!force && (inFlightRef.current || now - lastFetchRef.current < 1500)) {
+        return;
+      }
+      inFlightRef.current = true;
+      lastFetchRef.current = now;
       try {
         const res = await fetchAllRows(table, filterColumn, filterValue, colunas);
         setData(res.map(limpar));
@@ -67,12 +75,25 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id', colunas
         console.error(`Erro ao carregar ${table}:`, err);
         setError(err.message || 'Erro ao carregar dados');
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
       }
     }, [filterColumn, filterValue]);
 
     useEffect(() => {
-      fetchData();
+      fetchData(true);
+
+      const handleOnline = () => {
+        fetchData(true);
+      };
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          fetchData(false);
+        }
+      };
+
+      window.addEventListener('online', handleOnline);
+      document.addEventListener('visibilitychange', handleVisibility);
 
       const channelName = `public:${table}:${filterColumn || 'all'}:${filterValue || 'all'}`;
       const channel = supabase
@@ -122,16 +143,20 @@ function createRealtimeHook<T>(table: string, primaryKey: string = 'id', colunas
         )
         .subscribe((status: string) => {
           if (status === 'SUBSCRIBED') {
-            fetchData();
+            fetchData(false);
           }
         });
 
       return () => {
+        window.removeEventListener('online', handleOnline);
+        document.removeEventListener('visibilitychange', handleVisibility);
         supabase.removeChannel(channel);
       };
     }, [fetchData]);
 
-    return { data, loading, error, refetch: fetchData };
+    const refetch = useCallback(() => fetchData(true), [fetchData]);
+
+    return { data, loading, error, refetch };
   };
 }
 

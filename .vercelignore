@@ -1,0 +1,19 @@
+# Dependências e builds locais
+node_modules/
+dist/
+build/
+server.js
+
+# Variáveis de ambiente locais
+.env
+.env.*
+!.env.example
+
+# Anexos temporários e arquivos de exportação que não pertencem ao deploy
+public/assets/aistudio/
+.aistudio/
+*.zip
+*.tar.gz
+test.*
+.DS_Store
+*.log

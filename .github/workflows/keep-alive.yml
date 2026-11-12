@@ -10,15 +10,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Vercel App
+        env:
+          VERCEL_APP_URL: ${{ vars.VERCEL_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -I "https://bmf4-medicina.vercel.app" || true
+          APP_URL="${VERCEL_APP_URL:-https://bmf4-medicina.vercel.app}"
+          APP_URL="${APP_URL%/}"
+          curl -fsSLI "$APP_URL" || true
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsSL "$APP_URL/api/keepalive" \
+              -H "Authorization: Bearer $CRON_SECRET" || true
+          fi
+
       - name: Ping Supabase Health
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          if [ -n "$SUPABASE_URL" ]; then
-            curl -X GET "$SUPABASE_URL/rest/v1/professores?select=id&limit=1" \
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
+            SUPABASE_URL="${SUPABASE_URL%/}"
+            curl -fsSL -X POST "$SUPABASE_URL/rest/v1/rpc/sistema_inicializado" \
               -H "apikey: $SUPABASE_KEY" \
-              -H "Authorization: Bearer $SUPABASE_KEY" || true
+              -H "Authorization: Bearer $SUPABASE_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{}' || true
           fi

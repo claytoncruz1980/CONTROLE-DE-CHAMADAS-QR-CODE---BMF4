@@ -2,18 +2,21 @@
  * Guarda SÓ a "casca" do app (HTML, JS, CSS, ícones) para abrir rápido e instalar.
  * NUNCA guarda dados: chamadas à API (/api) e ao Supabase passam direto pela rede,
  * assim nada de aula, aluno ou presença fica "congelado" no aparelho. */
-const VERSAO = 'bmf4-v12';
+const VERSAO = 'bmf4-v13';
 const CASCA = [
   '/',
   '/manifest.webmanifest',
   '/favicon.ico',
   '/logo.png',
+  '/assets/abertura-cabeca.webp',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/favicon.svg',
 ];
+
+const HASHED_ASSET_RE = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\./;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -48,8 +51,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Arquivos com hash (/assets/...): guardados para sempre
-  if (url.pathname.startsWith('/assets/')) {
+  // Arquivos com hash do Vite (/assets/index-abc123.js): guardados para sempre
+  if (HASHED_ASSET_RE.test(url.pathname)) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((r) => {
         if (r.ok) { const copia = r.clone(); caches.open(VERSAO).then((c) => c.put(req, copia)); }
@@ -59,7 +62,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Ícones e manifesto: usa o guardado e atualiza em segundo plano
+  // Ícones, imagem da abertura e manifesto: usa o guardado e atualiza em segundo plano
   e.respondWith(
     caches.match(req).then((hit) => {
       const rede = fetch(req).then((r) => {
