@@ -122,7 +122,7 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
     }
     setEmailsRecentes(saveEmailDestination(emailPara));
     void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
-    toast('info', 'Rascunho aberto', 'Clique em Enviar no Gmail/App para concluir (link também copiado).');
+    toast('success', 'Gmail aberto e link copiado!', 'Rascunho aberto (link copiado para Ctrl+V). Se necessário, confira o Spam.');
     setTimeout(() => setMenuAberto(false), 300);
   };
 

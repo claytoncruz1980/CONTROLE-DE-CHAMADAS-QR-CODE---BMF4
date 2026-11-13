@@ -28,16 +28,14 @@ export function buildTelaoShareContent(input: TelaoShareInput) {
   const assunto = `Telão BMF4 – ${partesTitulo.join(' – ')}`;
 
   const corpo = [
-    'Olá,',
-    '',
-    'Segue o link do Telão QR de Chamada para abrir no computador da sala:',
-    '',
+    `Link direto para o Telão QR de Chamada:`,
     publicLink,
     '',
-    'Como usar:',
-    '1. Abra o link acima no navegador da sala.',
-    '2. Aperte F11 para tela cheia.',
-    '3. Os alunos escaneiam o QR Code ou informam o código e a senha.',
+    '----------------------------------------',
+    'Instruções para o computador da sala:',
+    '1. Abra o link acima.',
+    '2. Pressione F11 para tela cheia.',
+    '3. Os alunos escaneiam o QR ou usam o código e a senha.',
   ].join('\n');
 
   return { publicLink, assunto, corpo };

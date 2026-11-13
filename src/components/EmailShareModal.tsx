@@ -130,9 +130,9 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
     }
     persistirECopiar();
     toast(
-      'info',
-      'Gmail aberto',
-      'Confirme e clique em Enviar no Gmail (o link também foi copiado).'
+      'success',
+      'Gmail aberto e link copiado!',
+      'O rascunho abriu no Gmail (link já copiado para Ctrl+V se precisar). Se não achar o e-mail, verifique a pasta de Spam.'
     );
     setTimeout(() => onClose(), 300);
   };
