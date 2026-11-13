@@ -1,8 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Clock, Sparkles, Mail, Copy, Check } from 'lucide-react';
+import { Lock, Clock, Sparkles, Mail, Copy, Check, Send, Share2, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { Chamada } from '../types/db';
+import { useToast } from './ToastProvider';
+import {
+  buildGmailWebUrl,
+  buildMailtoUrl,
+  buildOutlookWebUrl,
+  buildTelaoShareContent,
+  canNativeShare,
+  copyToClipboardSafe,
+  findInvalidEmail,
+  getRecentEmails,
+  getSavedEmail,
+  removeRecentEmail,
+  saveEmailDestination,
+} from '../lib/gmailShare';
 
 export type PeriodoQr = '1a' | '2a' | 'integral';
 
@@ -39,58 +53,60 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
   }, []);
 
   // ---- Enviar / copiar o link do telão (modo projeção) ----
+  const { toast } = useToast();
   const [menuAberto, setMenuAberto] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  const [emailPara, setEmailPara] = useState<string>(() => {
-    try { return localStorage.getItem('bmf4_email_telao') || ''; } catch { return ''; }
+  const [emailPara, setEmailPara] = useState<string>(() => getSavedEmail());
+  const [emailsRecentes, setEmailsRecentes] = useState<string[]>(() => getRecentEmails());
+
+  const { publicLink, assunto, corpo } = buildTelaoShareContent({
+    chamadaId: chamada.id,
+    telaoKey: chamada.telao_key,
+    periodo,
+    titulo: chamada.titulo,
   });
 
-  // O link leva o período atual (?p=) para abrir já na aula certa
-  const montarLink = () =>
-    `${window.location.origin}/telao/${chamada.id}?k=${chamada.telao_key}&p=${periodo}`;
-  const assuntoEmail = () => `Telão BMF4 – ${chamada.titulo || 'Aula'}`;
-  const corpoEmail = () =>
-    `Link do telão com o QR Code da chamada:\n\n${montarLink()}\n\n` +
-    `1) Abra este link no computador da sala.\n` +
-    `2) Aperte F11 para tela cheia.\n` +
-    `3) Os alunos escaneiam o QR ou usam o código e a senha.`;
+  const emailInvalido = emailPara.trim() ? findInvalidEmail(emailPara) : null;
+  const gmailUrl = buildGmailWebUrl(emailPara, assunto, corpo);
+  const outlookUrl = buildOutlookWebUrl(emailPara, assunto, corpo);
+  const mailtoUrl = buildMailtoUrl(emailPara, assunto, corpo);
 
-  const lembrarEmail = () => {
-    try { localStorage.setItem('bmf4_email_telao', emailPara.trim()); } catch { /* sem armazenamento */ }
+  const handleAbrirGmail = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (emailInvalido) {
+      e.preventDefault();
+      toast('warning', 'E-mail inválido', `Verifique o endereço "${emailInvalido}".`);
+      return;
+    }
+    setEmailsRecentes(saveEmailDestination(emailPara));
+    await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    toast('success', 'Gmail aberto com rascunho pronto', 'Confira e clique em Enviar no Gmail (link também copiado).');
+    setTimeout(() => setMenuAberto(false), 150);
   };
 
-  const abrirGmail = () => {
-    lembrarEmail();
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailPara.trim())}` +
-      `&su=${encodeURIComponent(assuntoEmail())}&body=${encodeURIComponent(corpoEmail())}`;
-    window.open(url, '_blank', 'noopener');
-    setMenuAberto(false);
+  const handleCompartilharCelular = async () => {
+    setEmailsRecentes(saveEmailDestination(emailPara));
+    try {
+      await navigator.share({ title: assunto, text: corpo, url: publicLink });
+      setMenuAberto(false);
+    } catch {
+      await handleCopyLink();
+    }
   };
 
-  const abrirOutlook = () => {
-    lembrarEmail();
-    const url = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(emailPara.trim())}` +
-      `&subject=${encodeURIComponent(assuntoEmail())}&body=${encodeURIComponent(corpoEmail())}`;
-    window.open(url, '_blank', 'noopener');
-    setMenuAberto(false);
-  };
-
-  const abrirProgramaEmail = () => {
-    lembrarEmail();
-    window.location.href = `mailto:${encodeURIComponent(emailPara.trim())}` +
-      `?subject=${encodeURIComponent(assuntoEmail())}&body=${encodeURIComponent(corpoEmail())}`;
-    setMenuAberto(false);
+  const handleOutroEnvio = async () => {
+    setEmailsRecentes(saveEmailDestination(emailPara));
+    await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    setTimeout(() => setMenuAberto(false), 150);
   };
 
   const handleCopyLink = async () => {
-    const link = montarLink();
-    try {
-      await navigator.clipboard.writeText(link);
+    const ok = await copyToClipboardSafe(publicLink);
+    if (ok) {
       setCopiado(true);
+      toast('success', 'Link copiado', 'Link do telão copiado para a área de transferência.');
       setTimeout(() => setCopiado(false), 2000);
-    } catch {
-      // navegador sem permissão de área de transferência: mostra o link para copiar à mão
-      window.prompt('Copie o link do telão:', link);
+    } else {
+      toast('info', 'Copiar link', 'Não foi possível copiar automaticamente.');
     }
   };
 
@@ -211,33 +227,92 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
       </div>
 
       {menuAberto && (
-        <div className="w-full max-w-sm bg-[#0B1730] border border-white/10 rounded-2xl p-3 space-y-2.5 text-left">
+        <div className="w-full max-w-sm bg-[#0B1730] border border-white/10 rounded-2xl p-3.5 space-y-2.5 text-left">
           <label className="block text-[10px] uppercase tracking-wider text-[#8CA0BD] font-semibold">
-            Enviar para o e-mail
+            Enviar link pelo Gmail
           </label>
           <input
             type="email"
+            inputMode="email"
+            autoComplete="email"
             value={emailPara}
             onChange={(e) => setEmailPara(e.target.value)}
-            placeholder="seu.email@exemplo.com"
-            className="w-full bg-[#152545] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
+            placeholder="seu.email@gmail.com"
+            className={`w-full bg-[#152545] border rounded-xl px-3 py-2 text-sm text-white focus:outline-none ${
+              emailInvalido ? 'border-amber-400/70 focus:border-amber-400' : 'border-white/10 focus:border-[var(--color-primary)]'
+            }`}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={abrirGmail} className="py-2 rounded-xl bg-[var(--color-primary)] text-[#02081a] text-xs font-bold">
-              Abrir no Gmail
-            </button>
-            <button onClick={abrirOutlook} className="py-2 rounded-xl bg-sky-400 text-[#02081a] text-xs font-bold">
-              Abrir no Outlook
-            </button>
-          </div>
-          <button
-            onClick={abrirProgramaEmail}
-            className="w-full py-1.5 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:text-white"
+          {emailInvalido && (
+            <div className="text-[11px] text-amber-300">
+              E-mail inválido: {emailInvalido}
+            </div>
+          )}
+          {emailsRecentes.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {emailsRecentes.map((email) => (
+                <span
+                  key={email}
+                  className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg text-[10px] border ${
+                    emailPara.trim().toLowerCase() === email
+                      ? 'bg-[var(--color-primary)]/15 border-[var(--color-primary)]/50 text-[var(--color-primary)] font-semibold'
+                      : 'bg-white/5 border-white/10 text-[#8CA0BD] hover:text-white'
+                  }`}
+                >
+                  <button type="button" onClick={() => setEmailPara(email)} className="truncate max-w-[150px]">
+                    {email}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEmailsRecentes(removeRecentEmail(email))}
+                    className="p-0.5 rounded hover:bg-white/10"
+                    aria-label={`Remover ${email}`}
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <a
+            href={gmailUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleAbrirGmail}
+            className="w-full py-2.5 px-3 rounded-xl bg-[var(--color-primary)] text-[#02081a] text-xs font-bold flex items-center justify-center gap-2 hover:opacity-95"
           >
-            Programa de e-mail do computador
-          </button>
-          <div className="text-[10px] text-amber-300 bg-amber-500/10 p-2 rounded-xl">
-            ⚠️ "Abrir no Gmail" cria o rascunho. Você deve clicar em <b>Enviar</b> na aba do Gmail que abrir!
+            <Send className="w-3.5 h-3.5" />
+            <span>Enviar pelo Gmail</span>
+          </a>
+          {canNativeShare() && (
+            <button
+              type="button"
+              onClick={handleCompartilharCelular}
+              className="w-full py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center justify-center gap-1.5"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Compartilhar no App Gmail (Celular)</span>
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={mailtoUrl}
+              onClick={handleOutroEnvio}
+              className="py-1.5 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:text-white text-center"
+            >
+              App de E-mail
+            </a>
+            <a
+              href={outlookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleOutroEnvio}
+              className="py-1.5 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:text-white text-center"
+            >
+              Outlook Web
+            </a>
+          </div>
+          <div className="text-[10px] text-[#8CA0BD] leading-relaxed">
+            Assunto e link já vão preenchidos no Gmail — clique em <b className="text-white">Enviar</b>. O link também é copiado automaticamente.
           </div>
         </div>
       )}
