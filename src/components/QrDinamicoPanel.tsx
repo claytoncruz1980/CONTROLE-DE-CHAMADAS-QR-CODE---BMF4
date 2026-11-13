@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Clock, Sparkles, Mail, Copy, Check, Send, Share2, X } from 'lucide-react';
+import { Lock, Clock, Sparkles, Mail, Copy, Check, Send, Share2, X, Loader2 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { Chamada } from '../types/db';
@@ -10,12 +10,16 @@ import {
   buildOutlookWebUrl,
   buildTelaoShareContent,
   canNativeShare,
+  checkDirectEmailConfigured,
   copyToClipboardSafe,
   findInvalidEmail,
   getRecentEmails,
   getSavedEmail,
+  isMobileDevice,
+  parseRecipients,
   removeRecentEmail,
   saveEmailDestination,
+  sendDirectEmail,
 } from '../lib/gmailShare';
 
 export type PeriodoQr = '1a' | '2a' | 'integral';
@@ -58,6 +62,14 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
   const [copiado, setCopiado] = useState(false);
   const [emailPara, setEmailPara] = useState<string>(() => getSavedEmail());
   const [emailsRecentes, setEmailsRecentes] = useState<string[]>(() => getRecentEmails());
+  const [directConfigured, setDirectConfigured] = useState(false);
+  const [sendingDirect, setSendingDirect] = useState(false);
+
+  useEffect(() => {
+    if (menuAberto) {
+      checkDirectEmailConfigured().then(setDirectConfigured);
+    }
+  }, [menuAberto]);
 
   const { publicLink, assunto, corpo } = buildTelaoShareContent({
     chamadaId: chamada.id,
@@ -70,17 +82,48 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
   const gmailUrl = buildGmailWebUrl(emailPara, assunto, corpo);
   const outlookUrl = buildOutlookWebUrl(emailPara, assunto, corpo);
   const mailtoUrl = buildMailtoUrl(emailPara, assunto, corpo);
+  const mobile = isMobileDevice();
 
-  const handleAbrirGmail = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleEnvioDireto = async () => {
+    const destinatarios = parseRecipients(emailPara);
+    if (destinatarios.length === 0) {
+      toast('warning', 'Informe o e-mail', 'Digite o Gmail de destino antes de enviar.');
+      return;
+    }
+    if (emailInvalido) {
+      toast('warning', 'E-mail inválido', `Verifique o endereço "${emailInvalido}".`);
+      return;
+    }
+    setSendingDirect(true);
+    setEmailsRecentes(saveEmailDestination(emailPara));
+    const res = await sendDirectEmail({
+      to: emailPara,
+      subject: assunto,
+      text: corpo,
+      link: publicLink,
+    });
+    setSendingDirect(false);
+
+    if (res.success) {
+      void copyToClipboardSafe(publicLink);
+      toast('success', 'E-mail enviado!', `Entregue para ${(res.recipients || destinatarios).join(', ')}.`);
+      setMenuAberto(false);
+    } else {
+      if (res.notConfigured) setDirectConfigured(false);
+      toast('error', 'Falha no envio direto', res.error || 'Use as opções abaixo.');
+    }
+  };
+
+  const handleAbrirGmail = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (emailInvalido) {
       e.preventDefault();
       toast('warning', 'E-mail inválido', `Verifique o endereço "${emailInvalido}".`);
       return;
     }
     setEmailsRecentes(saveEmailDestination(emailPara));
-    await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
-    toast('success', 'Gmail aberto com rascunho pronto', 'Confira e clique em Enviar no Gmail (link também copiado).');
-    setTimeout(() => setMenuAberto(false), 150);
+    void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    toast('info', 'Rascunho aberto', 'Clique em Enviar no Gmail/App para concluir (link também copiado).');
+    setTimeout(() => setMenuAberto(false), 300);
   };
 
   const handleCompartilharCelular = async () => {
@@ -93,10 +136,10 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
     }
   };
 
-  const handleOutroEnvio = async () => {
+  const handleOutroEnvio = () => {
     setEmailsRecentes(saveEmailDestination(emailPara));
-    await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
-    setTimeout(() => setMenuAberto(false), 150);
+    void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    setTimeout(() => setMenuAberto(false), 300);
   };
 
   const handleCopyLink = async () => {
@@ -228,16 +271,19 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
 
       {menuAberto && (
         <div className="w-full max-w-sm bg-[#0B1730] border border-white/10 rounded-2xl p-3.5 space-y-2.5 text-left">
-          <label className="block text-[10px] uppercase tracking-wider text-[#8CA0BD] font-semibold">
-            Enviar link pelo Gmail
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="block text-[10px] uppercase tracking-wider text-[#8CA0BD] font-semibold">
+              Enviar link para o Gmail
+            </label>
+            <button onClick={() => setMenuAberto(false)} className="text-[#8CA0BD] hover:text-white text-xs">✕</button>
+          </div>
           <input
             type="email"
             inputMode="email"
             autoComplete="email"
             value={emailPara}
             onChange={(e) => setEmailPara(e.target.value)}
-            placeholder="seu.email@gmail.com"
+            placeholder="professor@gmail.com"
             className={`w-full bg-[#152545] border rounded-xl px-3 py-2 text-sm text-white focus:outline-none ${
               emailInvalido ? 'border-amber-400/70 focus:border-amber-400' : 'border-white/10 focus:border-[var(--color-primary)]'
             }`}
@@ -273,46 +319,33 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
               ))}
             </div>
           )}
+          {directConfigured && (
+            <button
+              type="button"
+              onClick={handleEnvioDireto}
+              disabled={sendingDirect}
+              className="w-full py-2.5 px-3 rounded-xl bg-[var(--color-primary)] text-[#02081a] text-xs font-bold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60"
+            >
+              {sendingDirect ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>{sendingDirect ? 'Enviando...' : 'Enviar para o Gmail (Direto)'}</span>
+            </button>
+          )}
           <a
             href={gmailUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleAbrirGmail}
-            className="w-full py-2.5 px-3 rounded-xl bg-[var(--color-primary)] text-[#02081a] text-xs font-bold flex items-center justify-center gap-2 hover:opacity-95"
+            className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 ${
+              directConfigured
+                ? 'bg-white/10 text-white border border-white/10'
+                : 'bg-red-600 text-white hover:bg-red-500'
+            }`}
           >
-            <Send className="w-3.5 h-3.5" />
-            <span>Enviar pelo Gmail</span>
+            <Mail className="w-3.5 h-3.5" />
+            <span>Abrir no Gmail</span>
           </a>
-          {canNativeShare() && (
-            <button
-              type="button"
-              onClick={handleCompartilharCelular}
-              className="w-full py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>Compartilhar no App Gmail (Celular)</span>
-            </button>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <a
-              href={mailtoUrl}
-              onClick={handleOutroEnvio}
-              className="py-1.5 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:text-white text-center"
-            >
-              App de E-mail
-            </a>
-            <a
-              href={outlookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleOutroEnvio}
-              className="py-1.5 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] text-[11px] font-semibold hover:text-white text-center"
-            >
-              Outlook Web
-            </a>
-          </div>
           <div className="text-[10px] text-[#8CA0BD] leading-relaxed">
-            Assunto e link já vão preenchidos no Gmail — clique em <b className="text-white">Enviar</b>. O link também é copiado automaticamente.
+            Link e assunto já vão prontos — clique em <b className="text-white">Enviar</b> no Gmail.
           </div>
         </div>
       )}

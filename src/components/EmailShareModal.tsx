@@ -1,19 +1,21 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Mail, Copy, ExternalLink, X, Share2, Send, Check, AlertCircle } from 'lucide-react';
+import { Mail, Copy, ExternalLink, X, Send, Check, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
 import { Chamada } from '../types/db';
 import { useToast } from './ToastProvider';
 import {
   buildGmailWebUrl,
-  buildMailtoUrl,
-  buildOutlookWebUrl,
   buildTelaoShareContent,
   canNativeShare,
+  checkDirectEmailConfigured,
   copyToClipboardSafe,
   findInvalidEmail,
   getRecentEmails,
   getSavedEmail,
+  isMobileDevice,
+  parseRecipients,
   removeRecentEmail,
   saveEmailDestination,
+  sendDirectEmail,
 } from '../lib/gmailShare';
 
 interface EmailShareModalProps {
@@ -39,12 +41,17 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
   const [emailDestino, setEmailDestino] = useState('');
   const [recentes, setRecentes] = useState<string[]>([]);
   const [copiado, setCopiado] = useState(false);
+  const [directConfigured, setDirectConfigured] = useState(false);
+  const [sendingDirect, setSendingDirect] = useState(false);
+  const [sentTo, setSentTo] = useState<string[] | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setEmailDestino(getSavedEmail(currentEmail));
       setRecentes(getRecentEmails(currentEmail));
       setCopiado(false);
+      setSentTo(null);
+      checkDirectEmailConfigured().then(setDirectConfigured);
     }
   }, [isOpen, currentEmail]);
 
@@ -63,68 +70,82 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
 
   if (!isOpen) return null;
 
+  const recipients = parseRecipients(emailDestino);
   const invalidEmail = emailDestino.trim() ? findInvalidEmail(emailDestino) : null;
   const gmailUrl = buildGmailWebUrl(emailDestino, assunto, corpo);
-  const outlookUrl = buildOutlookWebUrl(emailDestino, assunto, corpo);
-  const mailtoUrl = buildMailtoUrl(emailDestino, assunto, corpo);
-  const supportsNativeShare = canNativeShare();
+  const mobile = isMobileDevice();
 
   const salvarAtual = (valor: string) => {
     setEmailDestino(valor);
+    setSentTo(null);
   };
 
-  const persistirAntesDeEnviar = async () => {
+  const persistirECopiar = () => {
     const atualizados = saveEmailDestination(emailDestino);
     setRecentes(atualizados);
-    await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
   };
 
-  const handleGmailClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleDirectSend = async () => {
+    if (recipients.length === 0) {
+      toast('warning', 'Informe o Gmail', 'Digite o e-mail do Gmail de destino antes de enviar.');
+      return;
+    }
+    if (invalidEmail) {
+      toast('warning', 'E-mail inválido', `Verifique o endereço "${invalidEmail}".`);
+      return;
+    }
+
+    setSendingDirect(true);
+    setRecentes(saveEmailDestination(emailDestino));
+    const result = await sendDirectEmail({
+      to: emailDestino,
+      subject: assunto,
+      text: corpo,
+      link: publicLink,
+      turmaNome,
+      disciplinaNome,
+    });
+    setSendingDirect(false);
+
+    if (result.success) {
+      const lista = result.recipients || recipients;
+      setSentTo(lista);
+      void copyToClipboardSafe(publicLink);
+      toast('success', 'E-mail enviado para o Gmail!', `Entregue para ${lista.join(', ')}.`);
+      return;
+    }
+
+    if (result.notConfigured) {
+      setDirectConfigured(false);
+    }
+    toast('error', 'Falha no envio direto', result.error || 'Use o botão do Gmail abaixo.');
+  };
+
+  const handleGmailWebClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (invalidEmail) {
       e.preventDefault();
       toast('warning', 'E-mail inválido', `Verifique o endereço "${invalidEmail}".`);
       return;
     }
-    await persistirAntesDeEnviar();
+    persistirECopiar();
     toast(
-      'success',
-      'Gmail aberto com rascunho pronto',
-      'Confira o destinatário, clique em Enviar no Gmail e o link já foi copiado por garantia.'
+      'info',
+      'Gmail aberto',
+      'Confirme e clique em Enviar no Gmail (o link também foi copiado).'
     );
-    setTimeout(() => onClose(), 150);
-  };
-
-  const handleNativeShare = async () => {
-    saveEmailDestination(emailDestino);
-    try {
-      await navigator.share({
-        title: assunto,
-        text: corpo,
-        url: publicLink,
-      });
-      toast('success', 'Compartilhado', 'Escolha o aplicativo Gmail para enviar o link diretamente.');
-      onClose();
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
-        await handleCopiar();
-      }
-    }
-  };
-
-  const handleSecondarySend = async () => {
-    await persistirAntesDeEnviar();
-    setTimeout(() => onClose(), 150);
+    setTimeout(() => onClose(), 300);
   };
 
   const handleCopiar = async () => {
-    saveEmailDestination(emailDestino);
+    setRecentes(saveEmailDestination(emailDestino));
     const ok = await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
     if (ok) {
       setCopiado(true);
-      toast('success', 'Link Copiado', 'Link e instruções copiados para a área de transferência.');
+      toast('success', 'Link Copiado', 'Link do telão copiado para a área de transferência.');
       setTimeout(() => onClose(), 400);
     } else {
-      toast('info', 'Copiar Link', 'Não foi possível copiar automaticamente. Copie o link exibido abaixo.');
+      toast('info', 'Copiar Link', 'Não foi possível copiar automaticamente.');
     }
   };
 
@@ -132,7 +153,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
     const ok = await copyToClipboardSafe(publicLink);
     if (ok) {
       setCopiado(true);
-      toast('success', 'Link direto copiado', 'Cole no Gmail ou no navegador do computador da sala.');
+      toast('success', 'Link direto copiado', 'Cole no Gmail do computador da sala.');
       setTimeout(() => setCopiado(false), 2000);
     }
   };
@@ -142,12 +163,12 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
       <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-[#E6EDF7] space-y-5 relative">
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#00BFA6]/10 text-[#00BFA6] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center">
               <Mail className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">Enviar Link pelo Gmail</h2>
-              <p className="text-xs text-[#8CA0BD]">Para projetar no computador da sala de aula</p>
+              <h2 className="text-lg font-bold">Enviar para o Gmail</h2>
+              <p className="text-xs text-[#8CA0BD]">Link do Telão para projetar na sala</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 text-[#8CA0BD] hover:text-white transition-colors" aria-label="Fechar">
@@ -159,7 +180,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
-                E-mail de Destino (Gmail)
+                Gmail de Destino
               </label>
               {currentEmail && emailDestino.trim().toLowerCase() !== currentEmail.trim().toLowerCase() && (
                 <button
@@ -177,7 +198,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
               autoComplete="email"
               value={emailDestino}
               onChange={(e) => salvarAtual(e.target.value)}
-              placeholder="ex: sala12@gmail.com (ou vários separados por vírgula)"
+              placeholder="ex: professor@gmail.com"
               className={`w-full bg-[#0B1730] border rounded-xl px-4 py-3 text-sm text-white placeholder-[#8CA0BD]/50 focus:outline-none ${
                 invalidEmail ? 'border-amber-400/70 focus:border-amber-400' : 'border-white/10 focus:border-[#00BFA6]'
               }`}
@@ -185,7 +206,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
             {invalidEmail && (
               <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-amber-300">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>Formato de e-mail inválido: {invalidEmail}</span>
+                <span>E-mail inválido: {invalidEmail}</span>
               </div>
             )}
 
@@ -225,6 +246,16 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
             )}
           </div>
 
+          {sentTo && (
+            <div className="bg-emerald-500/15 border border-emerald-500/40 rounded-xl p-3 flex items-start gap-2.5 text-xs text-emerald-200">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold text-emerald-300">Enviado com sucesso para o Gmail!</div>
+                <div className="mt-0.5">Destinatário: {sentTo.join(', ')}.</div>
+              </div>
+            </div>
+          )}
+
           <div className="bg-[#0B1730] border border-white/10 rounded-xl p-3 space-y-2">
             <div className="flex items-center justify-between text-[11px] text-[#8CA0BD]">
               <span className="font-semibold uppercase tracking-wider">Link do Telão</span>
@@ -234,7 +265,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
                 className="inline-flex items-center gap-1 text-[#00BFA6] font-semibold hover:underline"
               >
                 {copiado ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                <span>{copiado ? 'Copiado!' : 'Copiar só o link'}</span>
+                <span>{copiado ? 'Copiado!' : 'Copiar link'}</span>
               </button>
             </div>
             <div className="text-[11px] font-mono text-white/80 break-all select-all leading-relaxed">
@@ -242,69 +273,52 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2.5 pt-1">
+            {directConfigured && (
+              <button
+                type="button"
+                onClick={handleDirectSend}
+                disabled={sendingDirect}
+                className="w-full py-3.5 px-4 rounded-xl bg-[#00BFA6] text-[#02081a] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-lg hover:opacity-95 disabled:opacity-60"
+              >
+                {sendingDirect ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span>{sendingDirect ? 'Enviando...' : 'Enviar para o Gmail (Direto)'}</span>
+              </button>
+            )}
+
             <a
               href={gmailUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={handleGmailClick}
-              className="w-full py-3.5 px-4 rounded-xl bg-[#00BFA6] text-[#02081a] font-bold text-sm flex items-center justify-between transition-all shadow-lg hover:opacity-95"
+              onClick={handleGmailWebClick}
+              className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-between transition-all ${
+                directConfigured
+                  ? 'bg-white/10 border border-white/10 text-white hover:bg-white/15'
+                  : 'bg-red-600 text-white shadow-lg hover:bg-red-500'
+              }`}
             >
               <span className="flex items-center gap-2">
-                <Send className="w-4 h-4" />
-                <span>Enviar pelo Gmail</span>
+                <Mail className="w-4 h-4" />
+                <span>Abrir no Gmail</span>
               </span>
               <ExternalLink className="w-4 h-4" />
             </a>
 
-            {supportsNativeShare && (
-              <button
-                type="button"
-                onClick={handleNativeShare}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 text-emerald-300 font-semibold text-xs flex items-center justify-between transition-all"
-              >
-                <span className="flex items-center gap-2">
-                  <Share2 className="w-4 h-4" />
-                  <span>Compartilhar direto no App Gmail (Celular)</span>
-                </span>
-                <ExternalLink className="w-4 h-4" />
-              </button>
-            )}
-
             <button
               type="button"
               onClick={handleCopiar}
-              className="w-full py-3 px-4 rounded-xl bg-white/10 border border-white/10 hover:bg-white/15 text-white font-semibold text-xs flex items-center justify-between transition-all"
+              className="w-full py-3 px-4 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white font-semibold text-xs flex items-center justify-between transition-all"
             >
               <span>Copiar link e instruções</span>
               <Copy className="w-4 h-4 text-[#00BFA6]" />
             </button>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <a
-                href={mailtoUrl}
-                onClick={handleSecondarySend}
-                className="py-2.5 px-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-[#8CA0BD] hover:text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-all"
-              >
-                <Mail className="w-3.5 h-3.5 text-[#00BFA6]" />
-                <span>App de E-mail</span>
-              </a>
-              <a
-                href={outlookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleSecondarySend}
-                className="py-2.5 px-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-[#8CA0BD] hover:text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-all"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
-                <span>Outlook Web</span>
-              </a>
-            </div>
           </div>
 
-          <p className="text-[11px] text-[#8CA0BD] text-center leading-relaxed">
-            Ao abrir o Gmail, o destinatário, assunto e link já vão preenchidos — basta tocar em <b className="text-white">Enviar</b>. O link também é copiado automaticamente por segurança.
-          </p>
+          {!directConfigured && (
+            <div className="text-[11px] text-[#8CA0BD] text-center leading-relaxed">
+              Ao clicar em <b>Abrir no Gmail</b>, o rascunho com o link do telão abre pronto — basta clicar em <b className="text-white">Enviar</b>.
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -9,6 +9,7 @@ import redefinirPinHandler from './api/professores/redefinir-pin.js';
 import setupHandler from './api/professores/setup.js';
 import meuPerfilHandler from './api/professores/meu-perfil.js';
 import keepaliveHandler from './api/keepalive.js';
+import enviarEmailHandler from './api/enviar-email.js';
 
 dotenv.config();
 
@@ -31,6 +32,8 @@ async function startServer() {
   app.put('/api/professores/meu-perfil', (req, res) => meuPerfilHandler(req, res));
   app.get('/api/keepalive', (req, res) => keepaliveHandler(req, res));
   app.post('/api/keepalive', (req, res) => keepaliveHandler(req, res));
+  app.get('/api/enviar-email', (req, res) => enviarEmailHandler(req, res));
+  app.post('/api/enviar-email', (req, res) => enviarEmailHandler(req, res));
 
   const isProduction = process.env.NODE_ENV === 'production';
 

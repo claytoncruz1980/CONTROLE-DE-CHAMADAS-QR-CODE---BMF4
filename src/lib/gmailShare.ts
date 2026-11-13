@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 const STORAGE_LAST_EMAIL = 'bmf4_email_destino';
 const STORAGE_LEGACY_TELAO_EMAIL = 'bmf4_email_telao';
 const STORAGE_RECENT_EMAILS = 'bmf4_recent_emails';
@@ -12,6 +14,12 @@ export interface TelaoShareInput {
   disciplinaNome?: string;
 }
 
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /android|iphone|ipad|ipod|mobile/i.test(ua);
+}
+
 export function buildTelaoShareContent(input: TelaoShareInput) {
   const periodo = input.periodo || '1a';
   const publicLink = `${window.location.origin}/telao/${input.chamadaId}?k=${encodeURIComponent(input.telaoKey)}&p=${encodeURIComponent(periodo)}`;
@@ -20,14 +28,16 @@ export function buildTelaoShareContent(input: TelaoShareInput) {
   const assunto = `Telão BMF4 – ${partesTitulo.join(' – ')}`;
 
   const corpo = [
-    'Acesse o link abaixo no computador da sala para projetar o QR Code da chamada:',
+    'Olá,',
+    '',
+    'Segue o link do Telão QR de Chamada para abrir no computador da sala:',
     '',
     publicLink,
     '',
-    'Instruções rápidas:',
-    '1) Abra o link acima no navegador da sala.',
-    '2) Aperte F11 para colocar em tela cheia.',
-    '3) Os alunos escaneiam o QR Code ou usam o código e a senha.',
+    'Como usar:',
+    '1. Abra o link acima no navegador da sala.',
+    '2. Aperte F11 para tela cheia.',
+    '3. Os alunos escaneiam o QR Code ou informam o código e a senha.',
   ].join('\n');
 
   return { publicLink, assunto, corpo };
@@ -56,7 +66,6 @@ export function buildGmailWebUrl(toRaw: string, subject: string, body: string): 
   const params = new URLSearchParams({
     view: 'cm',
     fs: '1',
-    tf: '1',
     su: subject,
     body,
   });
@@ -189,4 +198,71 @@ export async function copyToClipboardSafe(text: string): Promise<boolean> {
 
 export function canNativeShare(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export async function checkDirectEmailConfigured(): Promise<boolean> {
+  try {
+    if (!supabase) return false;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return false;
+
+    const res = await fetch('/api/enviar-email', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+      },
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => null);
+    return Boolean(data?.configured);
+  } catch {
+    return false;
+  }
+}
+
+export async function sendDirectEmail(payload: {
+  to: string;
+  subject: string;
+  text: string;
+  link: string;
+  turmaNome?: string;
+  disciplinaNome?: string;
+}): Promise<{ success: boolean; recipients?: string[]; error?: string; notConfigured?: boolean }> {
+  try {
+    if (!supabase) {
+      return { success: false, error: 'Sessão não inicializada.' };
+    }
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      return { success: false, error: 'Faça login novamente para enviar e-mails diretamente.' };
+    }
+
+    const res = await fetch('/api/enviar-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        success: false,
+        notConfigured: data?.code === 'EMAIL_NOT_CONFIGURED' || res.status === 503,
+        error: data?.error || 'Não foi possível enviar o e-mail.',
+      };
+    }
+
+    return {
+      success: true,
+      recipients: data?.recipients,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Erro de rede ao enviar e-mail.',
+    };
+  }
 }
