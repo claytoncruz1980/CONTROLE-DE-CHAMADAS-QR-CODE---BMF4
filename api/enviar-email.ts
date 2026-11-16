@@ -86,57 +86,39 @@ function getEmailProviderConfig() {
 }
  
 function buildHtmlEmail({
-  subject,
   link,
   turmaNome,
   disciplinaNome,
   professorNome,
 }: {
-  subject: string;
   link: string;
   turmaNome?: string;
   disciplinaNome?: string;
   professorNome?: string;
 }) {
-  const safeSubject = escapeHtml(subject);
   const safeLink = escapeHtml(link);
-  const detalhes = [disciplinaNome, turmaNome].filter((v): v is string => Boolean(v)).map(escapeHtml).join(' • ');
-  const safeProfessor = professorNome ? escapeHtml(professorNome) : 'Docente BMF4 Neuro';
- 
+  const detalhes = [disciplinaNome, turmaNome].filter((v): v is string => Boolean(v)).map(escapeHtml).join(' - ');
+  const safeProfessor = professorNome ? escapeHtml(professorNome) : 'Docente BMF4';
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
-<body style="margin:0;padding:24px;background-color:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;">
-    <tr>
-      <td style="background:#060b18;padding:20px 24px;">
-        <div style="font-size:18px;font-weight:bold;color:#f3ead2;">BMF4 <span style="color:#10b981;">Neuro</span></div>
-        <div style="font-size:12px;color:#94a3b8;margin-top:4px;">${safeSubject}</div>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:24px;font-size:14px;line-height:1.6;">
-        <p style="margin:0 0 12px;">Olá,</p>
-        <p style="margin:0 0 16px;">
-          ${safeProfessor} compartilhou o link do <strong>Telão QR de Chamada</strong>${detalhes ? ` (${detalhes})` : ''}.
-        </p>
-        <p style="margin:0 0 20px;text-align:center;">
-          <a href="${safeLink}" target="_blank" rel="noopener noreferrer"
-             style="display:inline-block;background:#10b981;color:#02081a;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:10px;font-size:14px;">
-            Abrir Telão da Chamada
-          </a>
-        </p>
-        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:12px;color:#334155;word-break:break-all;">
-          <strong>Link direto:</strong><br />
-          <a href="${safeLink}" style="color:#0284c7;">${safeLink}</a>
-        </div>
-        <ol style="margin:16px 0 0;padding-left:18px;font-size:13px;color:#475569;">
-          <li>Abra o link acima no computador conectado ao projetor/TV da sala.</li>
-          <li>Pressione <strong>F11</strong> para ativar o modo tela cheia.</li>
-          <li>Os alunos escaneiam o QR Code ou usam o código e a senha exibidos na tela.</li>
-        </ol>
-      </td>
-    </tr>
-  </table>
+<body style="margin:0;padding:16px;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#1e293b;font-size:14px;line-height:1.6;">
+  <div style="max-width:560px;margin:0 auto;">
+    <p style="margin:0 0 12px;">Olá,</p>
+    <p style="margin:0 0 12px;">
+      ${safeProfessor} compartilhou o acesso ao telão da chamada${detalhes ? ` (${detalhes})` : ''} para projeção em sala de aula.
+    </p>
+    <p style="margin:0 0 16px;word-break:break-all;">
+      <a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color:#0f766e;text-decoration:underline;">${safeLink}</a>
+    </p>
+    <p style="margin:0 0 12px;color:#475569;font-size:13px;">
+      Ao abrir a página no computador conectado ao projetor da sala, pressione F11 para visualizar em tela cheia.
+    </p>
+    <p style="margin:16px 0 0;color:#475569;font-size:13px;">
+      Atenciosamente,<br />
+      Chamada BMF4 - Medicina Uninove
+    </p>
+  </div>
 </body>
 </html>`;
 }
@@ -219,13 +201,23 @@ export default async function handler(req: any, res: any) {
   }
  
   const html = buildHtmlEmail({
-    subject: cleanSubject,
     link: cleanLink,
     turmaNome: safeTurma,
     disciplinaNome: safeDisciplina,
     professorNome: auth.professor.nome,
   });
- 
+
+  const fallbackText = [
+    'Olá,',
+    '',
+    `${auth.professor.nome || 'Docente BMF4'} compartilhou o acesso do telão da chamada:`,
+    '',
+    cleanLink,
+    '',
+    'Atenciosamente,',
+    'Chamada BMF4 - Medicina Uninove',
+  ].join('\n');
+
   try {
     if (cfg.provider === 'resend') {
       const response = await fetch('https://api.resend.com/emails', {
@@ -237,20 +229,19 @@ export default async function handler(req: any, res: any) {
         body: JSON.stringify({
           from: cfg.from,
           to: recipients,
-          reply_to: auth.professor.email || undefined,
           subject: cleanSubject,
-          text: cleanText || `Acesse o telão da chamada: ${cleanLink}`,
+          text: cleanText || fallbackText,
           html,
         }),
       });
- 
+
       const payload: any = await response.json().catch(() => ({}));
       if (!response.ok) {
         return res.status(502).json({
           error: payload?.message || payload?.error || 'Falha ao enviar e-mail pelo provedor Resend.',
         });
       }
- 
+
       return res.status(200).json({
         success: true,
         provider: 'resend',
@@ -258,7 +249,7 @@ export default async function handler(req: any, res: any) {
         recipients,
       });
     }
- 
+
     const transporter = nodemailer.createTransport({
       host: cfg.host,
       port: cfg.port,
@@ -268,13 +259,16 @@ export default async function handler(req: any, res: any) {
         pass: cfg.pass,
       },
     });
- 
+
+    const profEmail = String(auth.professor.email || '').trim().toLowerCase();
+    const replyTo = profEmail && profEmail === cfg.user.toLowerCase() ? profEmail : undefined;
+
     const info = await transporter.sendMail({
       from: cfg.from,
       to: recipients.join(', '),
-      replyTo: auth.professor.email || undefined,
+      ...(replyTo ? { replyTo } : {}),
       subject: cleanSubject,
-      text: cleanText || `Acesse o telão da chamada: ${cleanLink}`,
+      text: cleanText || fallbackText,
       html,
     });
  

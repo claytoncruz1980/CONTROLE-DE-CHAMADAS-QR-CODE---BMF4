@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Turma, Disciplina, Atividade, Aluno, Nota } from '../types/db';
 import { dbOps } from '../data/repository';
-import { FileText, Plus, Trash2, Edit, Check, AlertCircle } from 'lucide-react';
+import { FileText, Plus, Trash2, Edit, Check, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmProvider';
 
 interface NotasPageProps {
@@ -33,10 +33,29 @@ export const NotasPage: React.FC<NotasPageProps> = ({
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const tableScrollRef = React.useRef<HTMLDivElement>(null);
 
-  const turmaAtividades = atividades.filter(
-    a => a.turma_id === selectedTurmaId && (!selectedDiscId || a.disciplina_id === selectedDiscId)
-  );
+  const scrollTable = (offset: number) => {
+    if (tableScrollRef.current) {
+      tableScrollRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+    }
+  };
+
+  const turmaAtividades = React.useMemo(() => {
+    const list = atividades.filter(
+      a => a.turma_id === selectedTurmaId && (!selectedDiscId || a.disciplina_id === selectedDiscId)
+    );
+    return list.sort((a, b) => {
+      if (a.ordem !== undefined && b.ordem !== undefined && a.ordem !== b.ordem) {
+        return a.ordem - b.ordem;
+      }
+      const numA = parseInt((a.nome.match(/\d+/) || ['0'])[0], 10);
+      const numB = parseInt((b.nome.match(/\d+/) || ['0'])[0], 10);
+      if (numA !== numB) return numA - numB;
+
+      return a.nome.localeCompare(b.nome);
+    });
+  }, [atividades, selectedTurmaId, selectedDiscId]);
 
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos
@@ -243,40 +262,63 @@ export const NotasPage: React.FC<NotasPageProps> = ({
       )}
 
       {/* Grades Grid Table */}
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto space-y-4">
-        {/* Atividades list header with edit/delete */}
-        <div className="flex items-center gap-3 overflow-x-auto pb-2 border-b border-white/10">
-          <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider shrink-0">Atividades:</div>
-          {turmaAtividades.map(ativ => (
-            <div key={ativ.id} className="bg-[var(--color-bg-header)] px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2 shrink-0 text-xs">
-              <div>
-                <span className="font-bold text-white">{ativ.nome}</span>
-                <span className="text-[#8CA0BD] ml-1">(Max: {ativ.nota_maxima})</span>
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+        {/* Atividades list header with edit/delete and quick scroll controls */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3 flex-wrap">
+          <div className="flex items-center gap-3 overflow-x-auto pb-1 flex-1 min-w-0" ref={tableScrollRef}>
+            <div className="text-xs font-bold text-[#8CA0BD] uppercase tracking-wider shrink-0">Atividades:</div>
+            {turmaAtividades.map(ativ => (
+              <div key={ativ.id} className="bg-[var(--color-bg-header)] px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2 shrink-0 text-xs">
+                <div>
+                  <span className="font-bold text-white">{ativ.nome}</span>
+                  <span className="text-[#8CA0BD] ml-1">(Max: {ativ.nota_maxima})</span>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditAtivId(ativ.id);
+                    setNomeAtiv(ativ.nome);
+                    setSubtituloAtiv(ativ.subtitulo || '');
+                    setPesoAtiv(ativ.peso);
+                    setNotaMax(ativ.nota_maxima);
+                    setShowNovaAtivModal(true);
+                  }}
+                  className="text-[#8CA0BD] hover:text-white"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => handleExcluirAtividade(ativ.id)}
+                  className="text-red-400 hover:text-red-300"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
+            ))}
+          </div>
+          {turmaAtividades.length > 2 && (
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
-                onClick={() => {
-                  setEditAtivId(ativ.id);
-                  setNomeAtiv(ativ.nome);
-                  setSubtituloAtiv(ativ.subtitulo || '');
-                  setPesoAtiv(ativ.peso);
-                  setNotaMax(ativ.nota_maxima);
-                  setShowNovaAtivModal(true);
-                }}
-                className="text-[#8CA0BD] hover:text-white"
+                type="button"
+                onClick={() => scrollTable(-260)}
+                className="p-2 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-colors"
+                title="Rolar para esquerda"
               >
-                <Edit className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4 text-[var(--color-primary)]" />
               </button>
               <button
-                onClick={() => handleExcluirAtividade(ativ.id)}
-                className="text-red-400 hover:text-red-300"
+                type="button"
+                onClick={() => scrollTable(260)}
+                className="p-2 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-colors"
+                title="Rolar para direita"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4 text-[var(--color-primary)]" />
               </button>
             </div>
-          ))}
+          )}
         </div>
 
-        <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto pb-3" ref={tableScrollRef}>
+          <table className="w-full text-left text-sm min-w-[700px]">
           <thead>
             <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
               <th className="py-3 px-4">RA</th>
@@ -342,6 +384,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
             })}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

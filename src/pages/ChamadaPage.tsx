@@ -24,6 +24,7 @@ interface ChamadaPageProps {
   onOpenModalNovaAula: () => void;
   onNavigateToTelao: (chamadaId: string) => void;
   soundEnabled: boolean;
+  onPresencasChange?: () => void | Promise<void>;
 }
 
 export const ChamadaPage: React.FC<ChamadaPageProps> = ({
@@ -40,6 +41,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   onOpenModalNovaAula,
   onNavigateToTelao,
   soundEnabled,
+  onPresencasChange,
 }) => {
   const { confirmar } = useConfirm();
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
@@ -49,6 +51,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [permitirCorrecao, setPermitirCorrecao] = useState(false);
 
   // Chamada em foco: a aberta mais recente da turma; sem aberta, a mais recente encerrada
   const turmaChamadas = chamadas
@@ -60,6 +63,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const isAberta = activeChamada?.status === 'aberta';
 
   useEffect(() => {
+    setPermitirCorrecao(false);
     if (activeChamada) {
       if (activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade') {
         setPeriodo('integral');
@@ -96,7 +100,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     const [ano, mes, dia] = parts;
     const dataFmt = dia && mes ? `${dia}/${mes}` : '';
     const presencasUltima = presencas.filter(p => p.chamada_id === ultimaAula.id);
-    const presentesCount = presencasUltima.filter(p => p.status === 'presente' || p.status === 'justificada').length;
+    const presentesCount = new Set(
+      presencasUltima.filter(p => p.status === 'presente' || p.status === 'justificada').map(p => p.aluno_id)
+    ).size;
     const totalAlunosTurma = turmaAlunosList.length;
     if (dataFmt) {
       ultimaAulaTexto = `Última aula: ${dataFmt} · ${presentesCount} de ${totalAlunosTurma} presentes`;
@@ -126,20 +132,26 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const periodosAtuais = (): ('1a' | '2a')[] => (periodo === 'integral' ? ['1a', '2a'] : [periodo]);
 
   const handleSetPresenca = async (alunoId: string, status: 'presente' | 'falta' | 'justificada') => {
-    if (!activeChamada || activeChamada.etapa === 'encerrada') return;
-    
+    if (!activeChamada) return;
+    if (!isAberta && !permitirCorrecao) return;
+
     // Bloquear se estiver no intervalo
-    if (activeChamada.etapa === 'intervalo') {
+    if (isAberta && activeChamada.etapa === 'intervalo') {
       setActionError('Não é possível registrar presença durante o intervalo.');
       return;
     }
 
     try {
       setActionError(null);
-      // Se for formato integral ou aba 'integral', salva em ambos os períodos ('1a' e '2a')
-      const isIntegralChamada = activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade' || periodo === 'integral';
-      const periodosValidos = activeChamada.etapa === 'p2_aberta' ? ['2a'] : ['1a'];
-      const periodosRegistrar = isIntegralChamada ? ['1a', '2a'] : periodosValidos;
+      let periodosRegistrar: ('1a' | '2a')[];
+      if (!isAberta && permitirCorrecao) {
+        periodosRegistrar = periodosAtuais();
+      } else {
+        // Se for formato integral ou aba 'integral', salva em ambos os períodos ('1a' e '2a')
+        const isIntegralChamada = activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade' || periodo === 'integral';
+        const periodosValidos: ('1a' | '2a')[] = activeChamada.etapa === 'p2_aberta' ? ['2a'] : ['1a'];
+        periodosRegistrar = isIntegralChamada ? ['1a', '2a'] : periodosValidos;
+      }
 
       await dbOps.upsertPresencasBatch(
         periodosRegistrar.map(p => ({
@@ -151,6 +163,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
           registrado_por: currentProfessor?.id,
         }))
       );
+      await onPresencasChange?.();
       if (status === 'presente') playChime();
     } catch (err: any) {
       console.error('Erro ao registrar presença:', err);
@@ -458,8 +471,23 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                   {filteredAlunos.length} / {turmaAlunosList.length}
                 </span>
               </div>
-              <div className="text-xs text-[#8CA0BD]">
-                Período: <span className="text-[#00BFA6] font-bold uppercase">{periodo}</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                {activeChamada && !isAberta && (
+                  <button
+                    type="button"
+                    onClick={() => setPermitirCorrecao(v => !v)}
+                    className={`py-1.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      permitirCorrecao
+                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                        : 'bg-white/5 border-white/10 text-[#8CA0BD] hover:text-white'
+                    }`}
+                  >
+                    {permitirCorrecao ? 'Concluir Correção' : 'Corrigir Presenças'}
+                  </button>
+                )}
+                <div className="text-xs text-[#8CA0BD]">
+                  Período: <span className="text-[#00BFA6] font-bold uppercase">{periodo}</span>
+                </div>
               </div>
             </div>
 
@@ -577,7 +605,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                             <td className="py-3.5 px-3 text-right">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
-                                  disabled={!isAberta}
+                                  disabled={!isAberta && !permitirCorrecao}
                                   onClick={() => handleSetPresenca(aluno.id, 'presente')}
                                   className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 text-xs font-bold flex items-center justify-center disabled:opacity-40 shadow-sm transition-colors"
                                   title="Presente"
@@ -585,7 +613,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                                   P
                                 </button>
                                 <button
-                                  disabled={!isAberta}
+                                  disabled={!isAberta && !permitirCorrecao}
                                   onClick={() => handleSetPresenca(aluno.id, 'falta')}
                                   className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg bg-red-500/15 border border-red-500/30 text-red-400 hover:bg-red-500/25 text-xs font-bold flex items-center justify-center disabled:opacity-40 shadow-sm transition-colors"
                                   title="Falta"
@@ -593,7 +621,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                                   F
                                 </button>
                                 <button
-                                  disabled={!isAberta}
+                                  disabled={!isAberta && !permitirCorrecao}
                                   onClick={() => handleSetPresenca(aluno.id, 'justificada')}
                                   className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500/25 text-xs font-bold flex items-center justify-center disabled:opacity-40 shadow-sm transition-colors"
                                   title="Justificada"

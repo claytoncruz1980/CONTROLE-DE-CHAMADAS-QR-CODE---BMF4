@@ -34,7 +34,12 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
   const turmaAlunosList = alunos.filter(a => alunoIdsInTurma.has(a.id));
 
-  const turmaChamadasEncerradas = chamadas.filter(c => c.turma_id === selectedTurmaId && c.status === 'encerrada');
+  const turmaChamadasEncerradas = chamadas
+    .filter(c => c.turma_id === selectedTurmaId && c.status === 'encerrada')
+    .sort((a, b) => {
+      const d = (b.data_aula || '').localeCompare(a.data_aula || '');
+      return d !== 0 ? d : (b.created_at || '').localeCompare(a.created_at || '');
+    });
   const turmaAtividades = atividades.filter(a => a.turma_id === selectedTurmaId);
   const turmaAtividadesIds = new Set(turmaAtividades.map(a => a.id));
   const notasTurma = notas.filter(n => turmaAtividadesIds.has(n.atividade_id));
@@ -65,13 +70,15 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
   const frequenciaMediaTurma = totalPeriodosPossiveis > 0 ? (totalPeriodosPresentes / totalPeriodosPossiveis) * 100 : 0;
 
   // Última aula info
-  const ultimaAula = turmaChamadasEncerradas[turmaChamadasEncerradas.length - 1];
+  const ultimaAula = turmaChamadasEncerradas[0];
   let ultimaAulaTexto = hasEncerradas ? 'Nenhuma aula anterior' : 'Sem aulas encerradas ainda';
   if (hasEncerradas && ultimaAula && ultimaAula.data_aula) {
     const [ano, mes, dia] = ultimaAula.data_aula.split('-');
     const dataFmt = dia && mes ? `${dia}/${mes}` : '';
     const presencasUltima = presencas.filter(p => p.chamada_id === ultimaAula.id);
-    const presentesCount = presencasUltima.filter(p => p.status === 'presente' || p.status === 'justificada').length;
+    const presentesCount = new Set(
+      presencasUltima.filter(p => p.status === 'presente' || p.status === 'justificada').map(p => p.aluno_id)
+    ).size;
     if (dataFmt) {
       ultimaAulaTexto = `Última aula: ${dataFmt} · ${presentesCount} de ${turmaAlunosList.length} presentes`;
     }
@@ -145,7 +152,7 @@ export const VisaoGeralPage: React.FC<VisaoGeralPageProps> = ({
   // ... [REPLACE JSX WITH UPDATED STYLES AND LOGIC] ...
 
   // 4. Gráfico "Presença por aula" (últimas 10 aulas encerradas)
-  const ultimas10Aulas = turmaChamadasEncerradas.slice(-10);
+  const ultimas10Aulas = turmaChamadasEncerradas.slice(0, 10).reverse();
   const dadosGrafico = ultimas10Aulas.map(c => {
     const presencasAula = presencas.filter(p => p.chamada_id === c.id);
     let poss = 0;

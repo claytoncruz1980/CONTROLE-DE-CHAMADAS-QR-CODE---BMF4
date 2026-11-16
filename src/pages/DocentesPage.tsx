@@ -96,6 +96,7 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           turmaAlunos={turmaAlunos}
           presencas={presencas}
           chamadas={chamadas}
+          professores={professores}
           selectedTurmaId={selectedTurmaId}
           isAdmin={isAdmin}
           notify={notify}

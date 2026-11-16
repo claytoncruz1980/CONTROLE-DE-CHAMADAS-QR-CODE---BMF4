@@ -340,7 +340,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   const { data: vinculos } = useVinculos();
   const { data: atividades } = useAtividades();
   const { data: chamadas } = useChamadas();
-  const { data: presencas } = usePresencas();
+  const { data: presencas, refetch: refetchPresencas } = usePresencas();
   const { data: notas } = useNotas();
   const { data: atestados } = useAtestados();
   const { data: temasAula, refetch: refetchTemas } = useTemasAula();
@@ -597,6 +597,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                   setActiveTab('telao');
                 }}
                 soundEnabled={soundEnabled}
+                onPresencasChange={refetchPresencas}
               />
             </PageErrorBoundary>
           )}
@@ -629,6 +630,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 atividades={atividades}
                 professores={professores}
                 currentProfessor={currentProfessor}
+                onPresencasChange={refetchPresencas}
               />
             </PageErrorBoundary>
           )}

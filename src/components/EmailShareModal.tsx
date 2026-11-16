@@ -4,6 +4,7 @@ import { Chamada } from '../types/db';
 import { useToast } from './ToastProvider';
 import {
   buildGmailWebUrl,
+  buildMailtoUrl,
   buildTelaoShareContent,
   canNativeShare,
   checkDirectEmailConfigured,
@@ -73,6 +74,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
   const recipients = parseRecipients(emailDestino);
   const invalidEmail = emailDestino.trim() ? findInvalidEmail(emailDestino) : null;
   const gmailUrl = buildGmailWebUrl(emailDestino, assunto, corpo);
+  const mailtoUrl = buildMailtoUrl(emailDestino, assunto, corpo);
   const mobile = isMobileDevice();
 
   const salvarAtual = (valor: string) => {
@@ -83,7 +85,7 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
   const persistirECopiar = () => {
     const atualizados = saveEmailDestination(emailDestino);
     setRecentes(atualizados);
-    void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    void copyToClipboardSafe(corpo);
   };
 
   const handleDirectSend = async () => {
@@ -131,15 +133,15 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
     persistirECopiar();
     toast(
       'success',
-      'Gmail aberto e link copiado!',
-      'O rascunho abriu no Gmail (link já copiado para Ctrl+V se precisar). Se não achar o e-mail, verifique a pasta de Spam.'
+      'E-mail aberto e mensagem copiada!',
+      'O rascunho abriu com assunto e link prontos para enviar.'
     );
     setTimeout(() => onClose(), 300);
   };
 
   const handleCopiar = async () => {
     setRecentes(saveEmailDestination(emailDestino));
-    const ok = await copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    const ok = await copyToClipboardSafe(corpo);
     if (ok) {
       setCopiado(true);
       toast('success', 'Link Copiado', 'Link do telão copiado para a área de transferência.');
@@ -287,19 +289,27 @@ export const EmailShareModal: React.FC<EmailShareModalProps> = ({
             )}
 
             <a
+              href={mailtoUrl}
+              onClick={handleGmailWebClick}
+              className="w-full py-3.5 px-4 rounded-xl bg-red-600 text-white font-bold text-sm flex items-center justify-between transition-all shadow-lg hover:bg-red-500"
+            >
+              <span className="flex items-center gap-2">
+                <Mail className="w-4 h-4" />
+                <span>Abrir no App de E-mail do Aparelho (Gmail / App)</span>
+              </span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
+
+            <a
               href={gmailUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleGmailWebClick}
-              className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-between transition-all ${
-                directConfigured
-                  ? 'bg-white/10 border border-white/10 text-white hover:bg-white/15'
-                  : 'bg-red-600 text-white shadow-lg hover:bg-red-500'
-              }`}
+              className="w-full py-3 px-4 rounded-xl bg-white/10 border border-white/10 hover:bg-white/15 text-white font-semibold text-xs flex items-center justify-between transition-all"
             >
               <span className="flex items-center gap-2">
-                <Mail className="w-4 h-4" />
-                <span>Abrir no Gmail</span>
+                <ExternalLink className="w-4 h-4 text-[#00BFA6]" />
+                <span>Abrir no Gmail (Navegador Web)</span>
               </span>
               <ExternalLink className="w-4 h-4" />
             </a>

@@ -25,17 +25,24 @@ export function buildTelaoShareContent(input: TelaoShareInput) {
   const publicLink = `${window.location.origin}/telao/${input.chamadaId}?k=${encodeURIComponent(input.telaoKey)}&p=${encodeURIComponent(periodo)}`;
 
   const partesTitulo = [input.disciplinaNome || input.titulo || 'Aula', input.turmaNome].filter(Boolean);
-  const assunto = `Telão BMF4 – ${partesTitulo.join(' – ')}`;
+  const periodoLabel =
+    periodo === '2a' ? '2ª Aula' : periodo === 'integral' ? 'Período Integral' : '1ª Aula';
+  const dataHoje = new Date().toLocaleDateString('pt-BR');
+  const contexto = partesTitulo.join(' - ');
+
+  const assunto = `Acesso ao Telão de Chamada (${contexto}) - ${dataHoje}`;
 
   const corpo = [
-    `Link direto para o Telão QR de Chamada:`,
+    'Olá,',
+    '',
+    `Segue o acesso do telão da chamada (${contexto}, ${periodoLabel}) para abrir no computador ou projetor da sala:`,
+    '',
     publicLink,
     '',
-    '----------------------------------------',
-    'Instruções para o computador da sala:',
-    '1. Abra o link acima.',
-    '2. Pressione F11 para tela cheia.',
-    '3. Os alunos escaneiam o QR ou usam o código e a senha.',
+    'Se desejar visualizar em tela cheia para os alunos registrarem a presença, pressione F11 após abrir a página.',
+    '',
+    'Atenciosamente,',
+    'Chamada BMF4 - Medicina Uninove',
   ].join('\n');
 
   return { publicLink, assunto, corpo };

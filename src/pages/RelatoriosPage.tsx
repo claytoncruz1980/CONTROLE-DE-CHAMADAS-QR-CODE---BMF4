@@ -22,7 +22,8 @@ import {
   FileText,
   RefreshCw,
   Check,
-  ChevronRight
+  ChevronRight,
+  Edit3
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -40,6 +41,7 @@ interface RelatoriosPageProps {
   atividades: Atividade[];
   professores?: Professor[];
   currentProfessor?: Professor | null;
+  onPresencasChange?: () => void | Promise<void>;
 }
 
 export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
@@ -54,6 +56,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   atividades,
   professores = [],
   currentProfessor = null,
+  onPresencasChange,
 }) => {
   // Aba principal
   const [activeTab, setActiveTab] = useState<'relatorios_chamadas' | 'frequencia_alunos'>('relatorios_chamadas');
@@ -66,8 +69,10 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   const [filtroStatus, setFiltroStatus] = useState<'todos' | 'encerrada' | 'aberta'>('todos');
   const [buscaChamada, setBuscaChamada] = useState<string>('');
 
-  // Modal de Detalhes da Chamada
+  // Modal de Detalhes da Chamada e Correção Pós-Encerramento
   const [chamadaDetalhes, setChamadaDetalhes] = useState<Chamada | null>(null);
+  const [editandoPresencas, setEditandoPresencas] = useState(false);
+  const [salvandoCelula, setSalvandoCelula] = useState<string | null>(null);
 
   // Modal de Confirmação de Exclusão
   const [chamadaParaExcluir, setChamadaParaExcluir] = useState<Chamada | null>(null);
@@ -210,36 +215,116 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     });
   }, [chamadas, filtroTurmaId, filtroDia, filtroHorarioTipo, filtroHoraEspecifica, filtroStatus, buscaChamada, discMap, profMap]);
 
-  // Estatísticas de uma chamada específica
+  // Estatísticas de uma chamada específica (contabilizando 1ª e 2ª aula separadamente)
   const getChamadaStats = (c: Chamada) => {
     const alunosDaTurma = turmaAlunos.filter(ta => ta.turma_id === c.turma_id);
     const totalAlunos = alunosDaTurma.length;
     const chamadasPresencas = presencas.filter(p => p.chamada_id === c.id);
+    const presencaMap = new Map<string, Presenca>();
+    for (const p of chamadasPresencas) {
+      presencaMap.set(`${p.aluno_id}:${p.periodo}`, p);
+    }
 
-    // Contagem de presentes únicos por aluno (presente em ao menos um período)
-    const presentesIds = new Set(
-      chamadasPresencas.filter(p => p.status === 'presente' || p.status === 'justificada').map(p => p.aluno_id)
-    );
-    const justificadasIds = new Set(
-      chamadasPresencas.filter(p => p.status === 'justificada').map(p => p.aluno_id)
-    );
-    const faltasIds = new Set(
-      chamadasPresencas.filter(p => p.status === 'falta' && !presentesIds.has(p.aluno_id)).map(p => p.aluno_id)
-    );
+    const isIntegral = c.formato === 'integral' || c.tipo_aula === 'atividade';
+    const temRegistros2a = chamadasPresencas.some(p => p.periodo === '2a');
+    const periodos: ('1a' | '2a')[] =
+      temRegistros2a || isIntegral || Boolean(c.p2_aberta_em) || c.etapa === 'p2_aberta' || (c.status === 'encerrada' && chamadasPresencas.length === 0)
+        ? ['1a', '2a']
+        : ['1a'];
 
-    const presentesCount = presentesIds.size;
-    const justificadasCount = justificadasIds.size;
-    const faltasCount = totalAlunos > 0 ? Math.max(0, totalAlunos - presentesCount) : faltasIds.size;
-    const taxaPresenca = totalAlunos > 0 ? (presentesCount / totalAlunos) * 100 : 0;
+    let presentesCount = 0;
+    let justificadasCount = 0;
+    let faltasCount = 0;
+    let presentes1a = 0;
+    let faltas1a = 0;
+    let presentes2a = 0;
+    let faltas2a = 0;
+
+    if (totalAlunos > 0) {
+      for (const { aluno_id } of alunosDaTurma) {
+        for (const per of periodos) {
+          const reg = presencaMap.get(`${aluno_id}:${per}`);
+          const isPres = reg?.status === 'presente' || reg?.status === 'justificada';
+          const isJust = reg?.status === 'justificada';
+          const isFalta = reg?.status === 'falta' || (!reg && c.status === 'encerrada');
+
+          if (isPres) {
+            presentesCount++;
+            if (per === '1a') presentes1a++;
+            else presentes2a++;
+          }
+          if (isJust) {
+            justificadasCount++;
+          }
+          if (isFalta) {
+            faltasCount++;
+            if (per === '1a') faltas1a++;
+            else faltas2a++;
+          }
+        }
+      }
+    } else {
+      for (const reg of chamadasPresencas) {
+        if (reg.status === 'presente' || reg.status === 'justificada') {
+          presentesCount++;
+          if (reg.periodo === '1a') presentes1a++;
+          else if (reg.periodo === '2a') presentes2a++;
+        }
+        if (reg.status === 'justificada') justificadasCount++;
+        if (reg.status === 'falta') {
+          faltasCount++;
+          if (reg.periodo === '1a') faltas1a++;
+          else if (reg.periodo === '2a') faltas2a++;
+        }
+      }
+    }
+
+    const totalPeriodos = totalAlunos > 0 ? totalAlunos * periodos.length : presentesCount + faltasCount;
+    const taxaPresenca = totalPeriodos > 0 ? (presentesCount / totalPeriodos) * 100 : 0;
 
     return {
       totalAlunos,
+      totalPeriodos,
+      periodosCount: periodos.length,
       presentesCount,
       justificadasCount,
       faltasCount,
+      presentes1a,
+      faltas1a,
+      presentes2a,
+      faltas2a,
       taxaPresenca,
       totalRegistros: chamadasPresencas.length
     };
+  };
+
+  // Correção de presença ou falta no relatório (chamada aberta ou encerrada)
+  const handleCorrigirPresenca = async (
+    chamadaId: string,
+    alunoId: string,
+    periodo: '1a' | '2a',
+    novoStatus: 'presente' | 'falta' | 'justificada',
+    origemAtual?: string
+  ) => {
+    const chave = `${alunoId}:${periodo}`;
+    try {
+      setSalvandoCelula(chave);
+      setMensagemErro(null);
+      await dbOps.upsertPresenca({
+        chamada_id: chamadaId,
+        aluno_id: alunoId,
+        periodo,
+        status: novoStatus,
+        origem: origemAtual && origemAtual !== 'manual' && novoStatus === 'presente' ? origemAtual : 'manual',
+        registrado_por: currentProfessor?.id,
+      });
+      await onPresencasChange?.();
+    } catch (err: any) {
+      console.error('Erro ao corrigir presença:', err);
+      setMensagemErro(err.message || 'Erro ao corrigir registro de presença.');
+    } finally {
+      setSalvandoCelula(null);
+    }
   };
 
   // Exclusão de Relatório de Chamada
@@ -308,7 +393,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         turma,
         disc,
         c.tipo_aula === 'atividade' ? `Atividade: ${c.titulo}` : `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'} - ${c.formato || 'N/A'})`,
-        `${stats.presentesCount}/${stats.totalAlunos} (${stats.taxaPresenca.toFixed(0)}%)`,
+        `${stats.presentesCount}/${stats.totalPeriodos} (${stats.taxaPresenca.toFixed(0)}%)`,
         statusStr,
       ];
     });
@@ -372,7 +457,11 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     if (c.titulo) {
       doc.text(`Tema / Atividade: ${c.titulo}`, 14, 37);
     }
-    doc.text(`Presentes: ${stats.presentesCount} | Faltas: ${stats.faltasCount} | Total: ${stats.totalAlunos} (${stats.taxaPresenca.toFixed(1)}%)`, 14, c.titulo ? 43 : 37);
+    doc.text(
+      `Presenças: ${stats.presentesCount}${stats.periodosCount === 2 ? ` (1ª: ${stats.presentes1a}, 2ª: ${stats.presentes2a})` : ''} | Faltas: ${stats.faltasCount}${stats.periodosCount === 2 ? ` (1ª: ${stats.faltas1a}, 2ª: ${stats.faltas2a})` : ''} | Alunos: ${stats.totalAlunos} (${stats.taxaPresenca.toFixed(1)}%)`,
+      14,
+      c.titulo ? 43 : 37
+    );
 
     // Alunos da turma
     const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === c.turma_id).map(ta => ta.aluno_id));
@@ -384,7 +473,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       const p2 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '2a');
 
       const statusFmt = (p?: Presenca) => {
-        if (!p) return 'Não registrado';
+        if (!p) return c.status === 'encerrada' ? 'Falta' : 'Não registrado';
         if (p.status === 'presente') return 'Presente';
         if (p.status === 'justificada') return 'Justificada';
         return 'Falta';
@@ -397,12 +486,14 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         return 'Manual';
       };
 
+      const pOrigem = (p1 && p1.status !== 'falta') ? p1 : (p2 && p2.status !== 'falta') ? p2 : (p1 || p2);
+
       return [
         a.ra,
         a.nome,
         statusFmt(p1),
         statusFmt(p2),
-        origemFmt(p1 || p2),
+        origemFmt(pOrigem),
       ];
     });
 
@@ -429,16 +520,37 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     turmaChamadasFreq = turmaChamadasFreq.filter(c => c.disciplina_id === selectedDiscId);
   }
   const totalChamadasFreq = turmaChamadasFreq.length;
-  const totalPeriodosFreq = selectedPeriodo === 'todos' ? totalChamadasFreq * 2 : totalChamadasFreq;
+  const chamadasFreqIds = new Set(turmaChamadasFreq.map(c => c.id));
+  const presencasTurmaFreq = presencas.filter(p => chamadasFreqIds.has(p.chamada_id));
 
   const studentStats = turmaAlunosListFreq.map(aluno => {
-    let studentPresencas = presencas.filter(p => p.aluno_id === aluno.id && turmaChamadasFreq.some(c => c.id === p.chamada_id));
-    if (selectedPeriodo !== 'todos') {
-      studentPresencas = studentPresencas.filter(p => p.periodo === selectedPeriodo);
+    let presentes = 0;
+    let faltas = 0;
+    let totalPeriodosAluno = 0;
+
+    for (const c of turmaChamadasFreq) {
+      const presChamada = presencasTurmaFreq.filter(p => p.chamada_id === c.id);
+      const isIntegral = c.formato === 'integral' || c.tipo_aula === 'atividade';
+      const tem2a = presChamada.some(p => p.periodo === '2a');
+      const periodosChamada: ('1a' | '2a')[] =
+        selectedPeriodo !== 'todos'
+          ? [selectedPeriodo]
+          : tem2a || isIntegral || Boolean(c.p2_aberta_em) || presChamada.length === 0
+          ? ['1a', '2a']
+          : ['1a'];
+
+      for (const per of periodosChamada) {
+        totalPeriodosAluno++;
+        const reg = presChamada.find(p => p.aluno_id === aluno.id && p.periodo === per);
+        if (reg && (reg.status === 'presente' || reg.status === 'justificada')) {
+          presentes++;
+        } else {
+          faltas++;
+        }
+      }
     }
-    const presentes = studentPresencas.filter(p => p.status === 'presente' || p.status === 'justificada').length;
-    const faltas = studentPresencas.filter(p => p.status === 'falta').length;
-    const frequencia = totalPeriodosFreq > 0 ? (presentes / totalPeriodosFreq) * 100 : 100;
+
+    const frequencia = totalPeriodosAluno > 0 ? (presentes / totalPeriodosAluno) * 100 : 100;
 
     return {
       aluno,
@@ -989,14 +1101,23 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                           <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl py-1.5 px-2">
                             <span className="block text-emerald-400 font-bold text-sm">{stats.presentesCount}</span>
                             <span className="text-[10px] text-emerald-300/80 uppercase">Presentes</span>
+                            {stats.periodosCount === 2 && (
+                              <span className="block text-[9px] text-emerald-300/60 mt-0.5">1ª: {stats.presentes1a} · 2ª: {stats.presentes2a}</span>
+                            )}
                           </div>
                           <div className="bg-red-500/10 border border-red-500/20 rounded-xl py-1.5 px-2">
                             <span className="block text-red-400 font-bold text-sm">{stats.faltasCount}</span>
                             <span className="text-[10px] text-red-300/80 uppercase">Faltas</span>
+                            {stats.periodosCount === 2 && (
+                              <span className="block text-[9px] text-red-300/60 mt-0.5">1ª: {stats.faltas1a} · 2ª: {stats.faltas2a}</span>
+                            )}
                           </div>
                           <div className="bg-white/5 border border-white/10 rounded-xl py-1.5 px-2">
                             <span className="block text-white font-bold text-sm">{stats.totalAlunos}</span>
                             <span className="text-[10px] text-[#8CA0BD] uppercase">Alunos Total</span>
+                            {stats.periodosCount === 2 && (
+                              <span className="block text-[9px] text-[#8CA0BD]/70 mt-0.5">{stats.totalPeriodos} registros</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1004,7 +1125,10 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                       {/* Botões de Ação do Card: Detalhes & Exclusão */}
                       <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2">
                         <button
-                          onClick={() => setChamadaDetalhes(c)}
+                          onClick={() => {
+                            setEditandoPresencas(false);
+                            setChamadaDetalhes(c);
+                          }}
                           className="flex-1 py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5"
                         >
                           <Eye className="w-3.5 h-3.5 text-[var(--color-primary)]" />
@@ -1271,7 +1395,20 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                <button
+                  type="button"
+                  onClick={() => setEditandoPresencas(v => !v)}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    editandoPresencas
+                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                      : 'bg-[var(--color-primary)]/15 border-[var(--color-primary)]/30 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/25'
+                  }`}
+                  title="Corrigir presenças ou faltas neste relatório"
+                >
+                  {editandoPresencas ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+                  <span>{editandoPresencas ? 'Concluir Edição' : 'Corrigir Presenças'}</span>
+                </button>
                 <button
                   onClick={() => exportarChamadaIndividualPDF(chamadaDetalhes)}
                   className="p-2 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-colors"
@@ -1280,7 +1417,10 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                   <Download className="w-4 h-4 text-[var(--color-primary)]" />
                 </button>
                 <button
-                  onClick={() => setChamadaDetalhes(null)}
+                  onClick={() => {
+                    setEditandoPresencas(false);
+                    setChamadaDetalhes(null);
+                  }}
                   className="p-2 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-white transition-colors"
                 >
                   <X className="w-5 h-5" />
@@ -1303,23 +1443,51 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                       <div className="bg-[var(--color-bg-header)] border border-white/5 rounded-2xl p-3 text-center">
                         <span className="text-xs text-[#8CA0BD] block">Total de Alunos</span>
                         <strong className="text-lg text-white font-bold">{stats.totalAlunos}</strong>
+                        {stats.periodosCount === 2 && (
+                          <span className="text-[10px] text-[#8CA0BD]/75 block mt-0.5">
+                            {stats.totalPeriodos} aulas (1ª e 2ª)
+                          </span>
+                        )}
                       </div>
                       <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-3 text-center">
                         <span className="text-xs text-emerald-300/80 block">Presentes</span>
                         <strong className="text-lg text-emerald-400 font-bold">{stats.presentesCount}</strong>
+                        {stats.periodosCount === 2 && (
+                          <span className="text-[10px] text-emerald-300/70 block mt-0.5">
+                            1ª: {stats.presentes1a} · 2ª: {stats.presentes2a}
+                          </span>
+                        )}
                       </div>
                       <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-3 text-center">
                         <span className="text-xs text-red-300/80 block">Faltas</span>
                         <strong className="text-lg text-red-400 font-bold">{stats.faltasCount}</strong>
+                        {stats.periodosCount === 2 && (
+                          <span className="text-[10px] text-red-300/70 block mt-0.5">
+                            1ª: {stats.faltas1a} · 2ª: {stats.faltas2a}
+                          </span>
+                        )}
                       </div>
                       <div className="bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-3 text-center">
                         <span className="text-xs text-[var(--color-primary)]/80 block">Frequência</span>
                         <strong className="text-lg text-[var(--color-primary)] font-bold">{stats.taxaPresenca.toFixed(1)}%</strong>
+                        {stats.periodosCount === 2 && (
+                          <span className="text-[10px] text-[var(--color-primary)]/70 block mt-0.5">
+                            {stats.presentesCount}/{stats.totalPeriodos} presenças
+                          </span>
+                        )}
                       </div>
                     </div>
 
+                    {editandoPresencas && (
+                      <div className="bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/30 rounded-2xl px-4 py-2.5 text-xs text-[#E6EDF7] flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          Modo de correção ativo: toque em <b className="text-emerald-300">P</b> (Presente), <b className="text-red-300">F</b> (Falta) ou <b className="text-amber-300">J</b> (Justificada) em cada aula. Os totais atualizam na hora.
+                        </span>
+                      </div>
+                    )}
+
                     {/* Tabela de Presenças da Sessão */}
-                    <div className="border border-white/10 rounded-2xl overflow-hidden bg-[var(--color-bg-header)]">
+                    <div className="border border-white/10 rounded-2xl overflow-x-auto bg-[var(--color-bg-header)]">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-white/5 border-b border-white/10 text-[#8CA0BD] font-semibold uppercase tracking-wider">
                           <tr>
@@ -1342,26 +1510,111 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                               const p1 = chamadaPresencas.find(p => p.aluno_id === aluno.id && p.periodo === '1a');
                               const p2 = chamadaPresencas.find(p => p.aluno_id === aluno.id && p.periodo === '2a');
 
-                              const renderTag = (p?: Presenca) => {
-                                if (!p) return <span className="text-slate-500 font-mono text-[10px]">--</span>;
-                                if (p.status === 'presente') {
+                              const renderTag = (p: Presenca | undefined, periodo: '1a' | '2a') => {
+                                const statusEfetivo: 'presente' | 'falta' | 'justificada' | null = p
+                                  ? p.status
+                                  : chamadaDetalhes.status === 'encerrada' && (periodo === '1a' || stats.periodosCount === 2)
+                                  ? 'falta'
+                                  : null;
+                                const isSaving = salvandoCelula === `${aluno.id}:${periodo}`;
+
+                                if (editandoPresencas) {
                                   return (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                                      <Check className="w-3 h-3" /> P
-                                    </span>
+                                    <div className="inline-flex items-center gap-1">
+                                      {isSaving ? (
+                                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--color-primary)] mx-3" />
+                                      ) : (
+                                        <>
+                                          <button
+                                            type="button"
+                                            disabled={Boolean(salvandoCelula)}
+                                            onClick={() => handleCorrigirPresenca(chamadaDetalhes.id, aluno.id, periodo, 'presente', p?.origem)}
+                                            className={`min-w-[26px] h-7 px-1.5 rounded-md text-[10px] font-bold border transition-all disabled:opacity-50 ${
+                                              statusEfetivo === 'presente'
+                                                ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow'
+                                                : 'bg-white/5 text-[#8CA0BD] border-white/10 hover:text-emerald-300 hover:border-emerald-500/40'
+                                            }`}
+                                            title="Marcar Presente"
+                                          >
+                                            P
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={Boolean(salvandoCelula)}
+                                            onClick={() => handleCorrigirPresenca(chamadaDetalhes.id, aluno.id, periodo, 'falta', p?.origem)}
+                                            className={`min-w-[26px] h-7 px-1.5 rounded-md text-[10px] font-bold border transition-all disabled:opacity-50 ${
+                                              statusEfetivo === 'falta'
+                                                ? 'bg-red-500 text-white border-red-400 shadow'
+                                                : 'bg-white/5 text-[#8CA0BD] border-white/10 hover:text-red-300 hover:border-red-500/40'
+                                            }`}
+                                            title="Marcar Falta"
+                                          >
+                                            F
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={Boolean(salvandoCelula)}
+                                            onClick={() => handleCorrigirPresenca(chamadaDetalhes.id, aluno.id, periodo, 'justificada', p?.origem)}
+                                            className={`min-w-[26px] h-7 px-1.5 rounded-md text-[10px] font-bold border transition-all disabled:opacity-50 ${
+                                              statusEfetivo === 'justificada'
+                                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+                                                : 'bg-white/5 text-[#8CA0BD] border-white/10 hover:text-amber-300 hover:border-amber-500/40'
+                                            }`}
+                                            title="Marcar Falta Justificada"
+                                          >
+                                            J
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
                                   );
                                 }
-                                if (p.status === 'justificada') {
+
+                                if (!statusEfetivo) {
                                   return (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditandoPresencas(true)}
+                                      className="text-slate-500 font-mono text-[10px] hover:text-white px-2 py-0.5 rounded hover:bg-white/5"
+                                      title="Clique para corrigir presença/falta"
+                                    >
+                                      --
+                                    </button>
+                                  );
+                                }
+                                if (statusEfetivo === 'presente') {
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditandoPresencas(true)}
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition-colors"
+                                      title="Clique para corrigir presença/falta"
+                                    >
+                                      <Check className="w-3 h-3" /> P
+                                    </button>
+                                  );
+                                }
+                                if (statusEfetivo === 'justificada') {
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditandoPresencas(true)}
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 transition-colors"
+                                      title="Clique para corrigir presença/falta"
+                                    >
                                       J
-                                    </span>
+                                    </button>
                                   );
                                 }
                                 return (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/20 text-red-300">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditandoPresencas(true)}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-colors"
+                                    title="Clique para corrigir presença/falta"
+                                  >
                                     <X className="w-3 h-3" /> F
-                                  </span>
+                                  </button>
                                 );
                               };
 
@@ -1372,14 +1625,16 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                                 return 'Manual';
                               };
 
+                              const pOrigem = (p1 && p1.status !== 'falta') ? p1 : (p2 && p2.status !== 'falta') ? p2 : (p1 || p2);
+
                               return (
                                 <tr key={aluno.id} className="hover:bg-white/[0.02]">
                                   <td className="py-2 px-3 font-mono text-[#8CA0BD]">{aluno.ra}</td>
                                   <td className="py-2 px-3 font-medium text-white">{aluno.nome}</td>
-                                  <td className="py-2 px-3 text-center">{renderTag(p1)}</td>
-                                  <td className="py-2 px-3 text-center">{renderTag(p2)}</td>
+                                  <td className="py-2 px-3 text-center">{renderTag(p1, '1a')}</td>
+                                  <td className="py-2 px-3 text-center">{renderTag(p2, '2a')}</td>
                                   <td className="py-2 px-3 text-center text-[#8CA0BD] text-[11px]">
-                                    {origemText(p1 || p2)}
+                                    {origemText(pOrigem)}
                                   </td>
                                 </tr>
                               );
@@ -1394,7 +1649,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
             </div>
 
             {/* Rodapé do Modal com Ações */}
-            <div className="p-4 border-t border-white/10 flex items-center justify-between gap-3 bg-[var(--color-bg-header)]/50 rounded-b-3xl">
+            <div className="p-4 border-t border-white/10 flex items-center justify-between gap-3 bg-[var(--color-bg-header)]/50 rounded-b-3xl flex-wrap">
               <button
                 type="button"
                 onClick={() => {
@@ -1408,8 +1663,11 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
               <button
                 type="button"
-                onClick={() => setChamadaDetalhes(null)}
-                className="py-2 px-5 rounded-xl bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors"
+                onClick={() => {
+                  setEditandoPresencas(false);
+                  setChamadaDetalhes(null);
+                }}
+                className="py-2 px-5 rounded-xl bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors ml-auto"
               >
                 Fechar
               </button>

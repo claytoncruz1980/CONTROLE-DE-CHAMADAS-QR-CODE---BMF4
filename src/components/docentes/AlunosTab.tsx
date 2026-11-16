@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { AlertTriangle, Edit, FileUp, GraduationCap, Plus, Printer, Search, ShieldOff, Trash2, UserMinus, Users } from 'lucide-react';
-import { Aluno, Chamada, Presenca, Turma, TurmaAluno } from '../../types/db';
+import { Aluno, Chamada, Presenca, Professor, Turma, TurmaAluno } from '../../types/db';
 import { dbOps } from '../../data/repository';
 import { ImportarAlunosModal } from './ImportarAlunosModal';
 import { btnDanger, btnGhost, btnPrimary, ErroBox, escapeHtml, iconBtn, iconBtnDanger, inputCls, labelCls, Modal, Notify, Vazio } from './ui';
@@ -13,6 +13,7 @@ interface Props {
   turmaAlunos: TurmaAluno[];
   presencas: Presenca[];
   chamadas: Chamada[];
+  professores: Professor[];
   selectedTurmaId: string;
   isAdmin: boolean;
   notify: Notify;
@@ -25,11 +26,12 @@ type FormAluno = { id: string | null; nome: string; ra: string; curso: string; t
 const CURSOS = ['Medicina', 'Odontologia', 'Enfermagem', 'Biomedicina', 'Outro'];
 
 export const AlunosTab: React.FC<Props> = ({
-  alunos, turmas, turmaAlunos, presencas, chamadas, selectedTurmaId, isAdmin, notify, onSelectTurma, onIrParaTurmas,
+  alunos, turmas, turmaAlunos, presencas, chamadas, professores, selectedTurmaId, isAdmin, notify, onSelectTurma, onIrParaTurmas,
 }) => {
   const { confirmar } = useConfirm();
   const [busca, setBusca] = useState('');
   const [soAlerta, setSoAlerta] = useState(false);
+  const [modoGeral, setModoGeral] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [form, setForm] = useState<FormAluno | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -40,6 +42,26 @@ export const AlunosTab: React.FC<Props> = ({
   const turma = turmas.find(t => t.id === selectedTurmaId);
 
   const stats = useMemo(() => {
+    if (modoGeral) {
+      const profEmails = new Set(professores.map(p => (p.email || '').toLowerCase()));
+      const profNomes = new Set(professores.map(p => (p.nome || '').toLowerCase()));
+      return alunos
+        .filter(aluno => {
+          const email = (aluno.email || '').toLowerCase();
+          const nome = (aluno.nome || '').toLowerCase();
+          if (email && profEmails.has(email)) return false;
+          if (nome && profNomes.has(nome)) return false;
+          return true;
+        })
+        .slice()
+        .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''))
+        .map(aluno => {
+          const tIds = turmaAlunos.filter(ta => ta.aluno_id === aluno.id).map(ta => ta.turma_id);
+          const tObjs = turmas.filter(t => tIds.includes(t.id));
+          const turmaStr = tObjs.length > 0 ? tObjs.map(t => t.nome).join(', ') : 'Sem turma';
+          return { aluno, freq: null, turmaStr };
+        });
+    }
     if (!turma) return [];
     const ids = new Set(turmaAlunos.filter(ta => ta.turma_id === turma.id).map(ta => ta.aluno_id));
     const encerradas = new Set(chamadas.filter(c => c.turma_id === turma.id && c.status === 'encerrada').map(c => c.id));
@@ -52,12 +74,12 @@ export const AlunosTab: React.FC<Props> = ({
     }
     return alunos
       .filter(a => ids.has(a.id))
-      .sort((a, b) => a.nome.localeCompare(b.nome))
+      .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''))
       .map(aluno => {
         const freq = totalPeriodos > 0 ? Math.min(100, ((porAluno.get(aluno.id) || 0) / totalPeriodos) * 100) : null;
-        return { aluno, freq };
+        return { aluno, freq, turmaStr: turma.nome };
       });
-  }, [turma, alunos, turmaAlunos, chamadas, presencas]);
+  }, [modoGeral, turma, alunos, turmaAlunos, chamadas, presencas, professores, turmas]);
 
   const termo = busca.trim().toLowerCase();
   const visiveis = stats.filter(s => {
@@ -237,14 +259,28 @@ export const AlunosTab: React.FC<Props> = ({
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold flex items-center gap-2"><Users className="w-5 h-5 text-[var(--color-primary)]" /> Alunos — {turma?.nome || 'selecione uma turma'}</h2>
-            <p className="text-xs text-[#8CA0BD]">{stats.length} aluno(s) na turma. Cadastre, edite, importe listas e remova quando precisar.</p>
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <Users className="w-5 h-5 text-[var(--color-primary)]" />
+              {modoGeral ? 'Alunos — Lista Geral (Ordem Alfabética)' : `Alunos — ${turma?.nome || 'selecione uma turma'}`}
+            </h2>
+            <p className="text-xs text-[#8CA0BD]">
+              {modoGeral ? `${stats.length} aluno(s) cadastrados no sistema em ordem alfabética.` : `${stats.length} aluno(s) na turma. Cadastre, edite, importe listas e remova quando precisar.`}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setModoGeral(!modoGeral)}
+              className={`py-2 px-3.5 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
+                modoGeral ? 'bg-[var(--color-primary)] text-[var(--color-bg-app)] border-[var(--color-primary)]' : 'bg-white/5 border-white/10 text-[#8CA0BD] hover:text-white'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>{modoGeral ? 'Ver por Turma' : 'Lista Geral (Ordem Alfabética)'}</span>
+            </button>
             <button className={btnPrimary} onClick={abrirNovo}><Plus className="w-4 h-4" /> Novo Aluno</button>
             <button className={btnGhost} onClick={() => setImportando(true)}><FileUp className="w-4 h-4 text-[var(--color-primary)]" /> Importar Alunos</button>
             <button className={btnGhost} onClick={imprimirQrs} disabled={stats.length === 0}><Printer className="w-4 h-4 text-[var(--color-primary)]" /> Imprimir QRs</button>
-            {isAdmin && <button className={btnDanger} onClick={limparTurma} disabled={stats.length === 0}>Esvaziar Turma</button>}
+            {isAdmin && <button className={btnDanger} onClick={limparTurma} disabled={stats.length === 0 || modoGeral}>Esvaziar Turma</button>}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-3">
@@ -252,12 +288,14 @@ export const AlunosTab: React.FC<Props> = ({
             <Search className="w-4 h-4 absolute left-3.5 top-3 text-[#8CA0BD]" />
             <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar aluno por nome ou RA..." className={`${inputCls} pl-10`} />
           </div>
-          <button
-            onClick={() => setSoAlerta(!soAlerta)}
-            className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 border ${soAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD]'}`}
-          >
-            <AlertTriangle className="w-4 h-4" /> Frequência &lt; 75%
-          </button>
+          {!modoGeral && (
+            <button
+              onClick={() => setSoAlerta(!soAlerta)}
+              className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 border ${soAlerta ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' : 'bg-[var(--color-bg-header)] border-white/10 text-[#8CA0BD]'}`}
+            >
+              <AlertTriangle className="w-4 h-4" /> Frequência &lt; 75%
+            </button>
+          )}
         </div>
         {selecionados.size > 0 && (
           <div className="flex flex-wrap items-center gap-2 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/30 rounded-xl px-4 py-3 text-xs">
@@ -279,12 +317,13 @@ export const AlunosTab: React.FC<Props> = ({
                 <th className="py-3 px-2 w-8"><input type="checkbox" checked={todosMarcados} onChange={alternarTodos} aria-label="Selecionar todos" /></th>
                 <th className="py-3 px-3">RA</th>
                 <th className="py-3 px-3">Nome</th>
+                {modoGeral && <th className="py-3 px-3">Turma(s)</th>}
                 <th className="py-3 px-3 text-center">Frequência</th>
                 <th className="py-3 px-3 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
-              {visiveis.map(({ aluno, freq }) => {
+              {visiveis.map(({ aluno, freq, turmaStr }) => {
                 const alerta = freq !== null && freq < 75;
                 return (
                   <tr key={aluno.id} className="hover:bg-white/[0.02]">
@@ -295,6 +334,13 @@ export const AlunosTab: React.FC<Props> = ({
                       {aluno.observacoes && <span title={aluno.observacoes} className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-bold">OBS</span>}
                       {alerta && <span className="ml-2 px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold">&lt;75%</span>}
                     </td>
+                    {modoGeral && (
+                      <td className="py-3 px-3">
+                        <span className={`px-2 py-0.5 rounded-md text-xs font-medium ${turmaStr === 'Sem turma' ? 'bg-white/5 text-[#8CA0BD]' : 'bg-[var(--color-primary)]/15 text-[var(--color-primary)]'}`}>
+                          {turmaStr}
+                        </span>
+                      </td>
+                    )}
                     <td className={`py-3 px-3 text-center font-bold ${alerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>{freq === null ? '—' : `${freq.toFixed(1)}%`}</td>
                     <td className="py-3 px-3">
                       <div className="flex justify-end gap-1.5">

@@ -121,8 +121,8 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
       return;
     }
     setEmailsRecentes(saveEmailDestination(emailPara));
-    void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
-    toast('success', 'Gmail aberto e link copiado!', 'Rascunho aberto (link copiado para Ctrl+V). Se necessário, confira o Spam.');
+    void copyToClipboardSafe(corpo);
+    toast('success', 'E-mail pronto e copiado!', 'Rascunho aberto (mensagem copiada caso queira colar).');
     setTimeout(() => setMenuAberto(false), 300);
   };
 
@@ -138,7 +138,7 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
 
   const handleOutroEnvio = () => {
     setEmailsRecentes(saveEmailDestination(emailPara));
-    void copyToClipboardSafe(`${corpo}\n\nLink direto: ${publicLink}`);
+    void copyToClipboardSafe(corpo);
     setTimeout(() => setMenuAberto(false), 300);
   };
 
@@ -248,11 +248,15 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
         </div>
       </div>
 
-      <div className="flex items-center justify-center gap-2 flex-wrap mt-2">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-center gap-2 flex-wrap mt-2"
+      >
         <span className="inline-block px-2 py-0.5 rounded-full bg-[var(--color-bg-app)] border border-white/10 text-[10px] font-mono text-[var(--color-primary)]">
           ↺ Atualiza em {segundos}s
         </span>
         <button
+          type="button"
           onClick={handleCopyLink}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[10px] font-semibold hover:bg-white/10 hover:text-white transition-all"
         >
@@ -260,6 +264,7 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
           <span>{copiado ? 'Link copiado!' : 'Copiar Link'}</span>
         </button>
         <button
+          type="button"
           onClick={() => setMenuAberto(v => !v)}
           aria-expanded={menuAberto}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] text-[10px] font-semibold hover:bg-white/10 hover:text-white transition-all"
@@ -270,7 +275,10 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
       </div>
 
       {menuAberto && (
-        <div className="w-full max-w-sm bg-[#0B1730] border border-white/10 rounded-2xl p-3.5 space-y-2.5 text-left">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-sm bg-[#0B1730] border border-white/10 rounded-2xl p-3.5 space-y-2.5 text-left"
+        >
           <div className="flex items-center justify-between">
             <label className="block text-[10px] uppercase tracking-wider text-[#8CA0BD] font-semibold">
               Enviar link para o Gmail
@@ -331,18 +339,21 @@ export const QrDinamicoPanel: React.FC<Props> = ({ chamada, periodo, tamanho = 3
             </button>
           )}
           <a
+            href={mailtoUrl}
+            onClick={handleAbrirGmail}
+            className="w-full py-2.5 px-3 rounded-xl bg-red-600 text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-red-500 shadow"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>Abrir no App de E-mail (App Nativo)</span>
+          </a>
+          <a
             href={gmailUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleAbrirGmail}
-            className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 ${
-              directConfigured
-                ? 'bg-white/10 text-white border border-white/10'
-                : 'bg-red-600 text-white hover:bg-red-500'
-            }`}
+            className="w-full py-2 px-3 rounded-xl bg-white/10 text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-white/15"
           >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Abrir no Gmail</span>
+            <span>Abrir no Gmail (Web)</span>
           </a>
           <div className="text-[10px] text-[#8CA0BD] leading-relaxed">
             Link e assunto já vão prontos — clique em <b className="text-white">Enviar</b> no Gmail.
