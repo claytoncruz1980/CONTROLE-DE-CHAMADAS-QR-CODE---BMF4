@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { useToast } from './ToastProvider';
 import { useConfirm } from './ConfirmProvider';
 import { Chamada, Professor } from '../types/db';
+import { playDenialSound, playPositiveSound } from '../lib/sound';
 
 interface Props {
   chamada: Chamada;
@@ -49,29 +50,11 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
 
   const playSound = useCallback((tipo: 'sucesso' | 'aviso' | 'erro') => {
     if (!soundEnabled) return;
-    try {
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      if (tipo === 'sucesso') {
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-      } else if (tipo === 'aviso') {
-        osc.frequency.setValueAtTime(440, ctx.currentTime); // A4
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
-      } else {
-        osc.frequency.setValueAtTime(220, ctx.currentTime); // A3
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-      }
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (tipo === 'erro' ? 0.4 : 0.3));
-    } catch (e) {}
+    if (tipo === 'sucesso') {
+      playPositiveSound();
+    } else {
+      playDenialSound();
+    }
   }, [soundEnabled]);
 
   const registrar = useCallback(async (p_ra: string) => {

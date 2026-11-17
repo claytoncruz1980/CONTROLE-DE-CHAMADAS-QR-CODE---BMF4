@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, AlertTriangle, FileText, GraduationCap, UserCheck, Users, X } from 'lucide-react';
 import { Aluno, Atestado, Chamada, Disciplina, Presenca, Professor, Turma, TurmaAluno, Vinculo } from '../types/db';
 import { Notify } from '../components/docentes/ui';
+import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
 import { ProfessoresTab } from '../components/docentes/ProfessoresTab';
 import { AlunosTab } from '../components/docentes/AlunosTab';
 import { TurmasTab } from '../components/docentes/TurmasTab';
@@ -29,11 +30,15 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
   currentProfessor, selectedTurmaId, onSelectTurma,
 }) => {
   const [subTab, setSubTab] = useState<SubTab>('alunos');
-  const [aviso, setAviso] = useState<{ msg: string; tipo: 'ok' | 'erro' } | null>(null);
+  const [aviso, setAviso] = useState<{ msg: string; tipo: 'ok' | 'erro' | 'exclusao' } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const isAdmin = currentProfessor?.papel === 'admin';
 
   const notify: Notify = useCallback((msg, tipo = 'ok') => {
+    if (tipo === 'erro') playDenialSound();
+    else if (tipo === 'exclusao') playDeleteSound();
+    else playPositiveSound();
+
     setAviso({ msg, tipo });
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setAviso(null), tipo === 'erro' ? 9000 : 7000);
@@ -79,10 +84,10 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
         <div
           role="status"
           className={`rounded-2xl p-4 text-sm flex items-start gap-3 border ${
-            aviso.tipo === 'ok' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'
+            aviso.tipo !== 'erro' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
-          {aviso.tipo === 'ok' ? <CheckCircle className="w-5 h-5 shrink-0" /> : <AlertTriangle className="w-5 h-5 shrink-0" />}
+          {aviso.tipo !== 'erro' ? <CheckCircle className="w-5 h-5 shrink-0" /> : <AlertTriangle className="w-5 h-5 shrink-0" />}
           <span className="flex-1">{aviso.msg}</span>
           <button onClick={() => setAviso(null)} aria-label="Fechar aviso"><X className="w-4 h-4" /></button>
         </div>

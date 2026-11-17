@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { Shield, CheckCircle, AlertTriangle, User, X, Smartphone, RefreshCw, Camera } from 'lucide-react';
 import { QrScanner } from '../components/QrScanner';
+import { playDenialSound, playPositiveSound } from '../lib/sound';
 
 interface StudentCheckinPageProps {
   /** Sem token = modo "digitar código da aula + senha" */
@@ -28,11 +29,13 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
   const executarCheckin = useCallback(async (raParaEnviar: string, tokenParaEnviar?: string) => {
     const raLimpo = (raParaEnviar || '').trim();
     if (!raLimpo) {
+      playDenialSound();
       setErrorMsg('Digite seu RA (Matrícula).');
       return;
     }
     const t = tokenParaEnviar || token;
     if (modoCodigo && !t && (!codigo.trim() || !/^\d{6}$/.test(pin.replace(/\s/g, '')))) {
+      playDenialSound();
       setErrorMsg('Digite o código da aula e a senha de 6 números.');
       return;
     }
@@ -61,6 +64,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
       if (error) throw error;
       if (!data?.ok) {
         if (data?.codigo === 'fora_da_turma') {
+          playDenialSound();
           setAlunaOutraTurma({
             ra: raLimpo,
             nome: data.nome || data.nome_aluno,
@@ -80,9 +84,11 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
         localStorage.setItem('bmf4_aluno_nome', data.nome_aluno);
         setNomeAluno(data.nome_aluno);
       }
-    setDispositivoVinculado(true);
+      setDispositivoVinculado(true);
+      playPositiveSound();
       setSuccessMsg(`Presença registrada com sucesso!`);
     } catch (err: any) {
+      playDenialSound();
       setErrorMsg(err.message || 'Erro ao registrar presença.');
     } finally {
       setLoading(false);
@@ -101,9 +107,11 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
             executarCheckin(savedRa, t);
         }
       } else {
+        playDenialSound();
         setErrorMsg('QR Code inválido.');
       }
     } catch (e) {
+      playDenialSound();
       setErrorMsg('Não foi possível ler o QR Code.');
     }
   };

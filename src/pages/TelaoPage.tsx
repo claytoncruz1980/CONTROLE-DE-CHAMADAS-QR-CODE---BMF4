@@ -10,6 +10,7 @@ import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useToast } from '../components/ToastProvider';
 import { EmailShareModal } from '../components/EmailShareModal';
+import { playCloseCallSound, playOpenCallSound } from '../lib/sound';
 
 interface TelaoPageProps {
   chamadaId?: string;
@@ -136,7 +137,8 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 
     try {
       await dbOps.encerrarPrimeiraAula(activeChamada.id, 'depois');
-      toast('success', 'Sucesso', '1ª aula encerrada.');
+      playCloseCallSound();
+      toast('success', 'Sucesso', '1ª aula encerrada.', { silent: true });
     } catch (err: any) {
       toast('error', 'Erro', err.message);
     }
@@ -145,7 +147,8 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   const handleAbrirSegundaChamada = async () => {
     try {
       await dbOps.abrirSegundaChamada(activeChamada.id);
-      toast('success', 'Sucesso', '2ª chamada aberta!');
+      playOpenCallSound();
+      toast('success', 'Sucesso', '2ª chamada aberta!', { silent: true });
     } catch (err: any) {
       toast('error', 'Erro', err.message);
     }
@@ -161,6 +164,7 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
     if (!ok) return;
     try {
       await dbOps.encerrarAula(activeChamada.id);
+      playCloseCallSound();
       onExit();
     } catch (err: any) {
       toast('error', 'Erro', err.message);

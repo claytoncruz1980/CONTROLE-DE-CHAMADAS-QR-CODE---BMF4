@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Professor } from '../types/db';
 import { Shield, Eye, EyeOff, Tv, ArrowRight, UserCheck, Mail, Lock } from 'lucide-react';
 import { NeuralBackground } from './NeuralBackground';
+import { playDenialSound, playPositiveSound } from '../lib/sound';
 
 interface LoginScreenProps {
   onLoginSuccess: () => void;
@@ -40,6 +41,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
     e.preventDefault();
     const emailToUse = altMode ? altEmail : selectedProf?.email;
     if (!emailToUse || !pin) {
+      playDenialSound();
       setError('Selecione um professor e digite o PIN.');
       return;
     }
@@ -52,9 +54,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
         password: pin.trim(),
       });
       if (authError) throw authError;
+      playPositiveSound();
       onLoginSuccess();
     } catch (err: any) {
       console.error('Erro no login:', err);
+      playDenialSound();
       if (err.message === 'Email not confirmed') {
         setError('E-mail ainda não confirmado. Verifique sua caixa de entrada ou altere as configurações no Supabase.');
       } else {

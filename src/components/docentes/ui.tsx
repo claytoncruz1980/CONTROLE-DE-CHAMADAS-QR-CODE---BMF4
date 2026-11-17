@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { playDenialSound } from '../../lib/sound';
 
-export type Notify = (mensagem: string, tipo?: 'ok' | 'erro') => void;
+export type Notify = (mensagem: string, tipo?: 'ok' | 'erro' | 'exclusao') => void;
 
 export const inputCls =
   'w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#8CA0BD]/60 focus:outline-none focus:border-[var(--color-primary)]';
@@ -44,10 +45,17 @@ export const Modal: React.FC<{
   </div>
 );
 
-export const ErroBox: React.FC<{ msg: string | null }> = ({ msg }) =>
-  msg ? (
+export const ErroBox: React.FC<{ msg: string | null }> = ({ msg }) => {
+  useEffect(() => {
+    if (msg) {
+      playDenialSound();
+    }
+  }, [msg]);
+
+  return msg ? (
     <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3 rounded-xl text-xs">{msg}</div>
   ) : null;
+};
 
 export const Vazio: React.FC<{ icon: React.ReactNode; texto: string }> = ({ icon, texto }) => (
   <div className="py-14 text-center text-[#8CA0BD] space-y-3">

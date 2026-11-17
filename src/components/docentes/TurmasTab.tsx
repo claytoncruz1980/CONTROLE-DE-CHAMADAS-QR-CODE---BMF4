@@ -140,7 +140,7 @@ export const TurmasTab: React.FC<Props> = ({
 
     try {
       await dbOps.excluirTurma(t.id);
-      notify(`Turma ${t.nome} excluída.`);
+      notify(`Turma ${t.nome} excluída.`, 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao excluir a turma.', 'erro');
     }
@@ -185,7 +185,7 @@ export const TurmasTab: React.FC<Props> = ({
 
     try {
       await dbOps.excluirDisciplina(d.id);
-      notify(`Disciplina ${d.nome} excluída.`);
+      notify(`Disciplina ${d.nome} excluída.`, 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao excluir a disciplina.', 'erro');
     }

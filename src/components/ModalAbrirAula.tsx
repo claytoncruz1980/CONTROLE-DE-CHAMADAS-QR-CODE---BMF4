@@ -4,6 +4,7 @@ import { dbOps } from '../data/repository';
 import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock, AlertCircle, CheckCircle, Mail } from 'lucide-react';
 import { CampoListaFlutuante } from './CampoListaFlutuante';
 import { EmailShareModal } from './EmailShareModal';
+import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
 
 function dataHoje(): string {
   const d = new Date();
@@ -158,9 +159,11 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       if (nova?.id) {
         setLocalDisciplinas(prev => [...prev, nova]);
         setDisciplinaId(nova.id);
+        playPositiveSound();
         onRecarregar();
       }
     } catch (err: any) {
+      playDenialSound();
       setError(err.message || 'Erro ao cadastrar disciplina.');
       throw err;
     }
@@ -172,8 +175,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       await dbOps.excluirDisciplina(id);
       setLocalDisciplinas(prev => prev.filter(d => d.id !== id));
       if (id === disciplinaId) setDisciplinaId('');
+      playDeleteSound();
       onRecarregar();
     } catch (err: any) {
+      playDenialSound();
       setError(err.message || 'Erro ao excluir disciplina.');
       throw err;
     }
@@ -184,9 +189,11 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       const novo = await dbOps.criarTema(titulo, currentProfessor?.id);
       if (novo?.id) {
         setLocalTemas(prev => [...prev, novo]);
+        playPositiveSound();
         onRecarregar();
       }
     } catch (err: any) {
+      playDenialSound();
       setError(err.message);
       throw err;
     }
@@ -196,8 +203,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
     try {
       await dbOps.excluirTema(id);
       setLocalTemas(prev => prev.filter(t => t.id !== id));
+      playDeleteSound();
       onRecarregar();
     } catch (err: any) {
+      playDenialSound();
       setError(err.message);
       throw err;
     }
@@ -207,8 +216,10 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
     try {
       await dbOps.limparTemas();
       setLocalTemas([]);
+      playDeleteSound();
       onRecarregar();
     } catch (err: any) {
+      playDenialSound();
       setError(err.message);
       throw err;
     }
@@ -233,12 +244,17 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   };
 
   const criarAtividadesPadrao = async () => {
-    if (!turmaId || !disciplinaId) return setError('Escolha a turma e a disciplina antes.');
+    if (!turmaId || !disciplinaId) {
+      playDenialSound();
+      return setError('Escolha a turma e a disciplina antes.');
+    }
     try {
       setCriandoAtividades(true);
       setError(null);
       await dbOps.criarAtividadesPadrao(turmaId, disciplinaId, turmaAtividades.map(a => a.nome));
+      playPositiveSound();
     } catch (err: any) {
+      playDenialSound();
       setError(err.message || 'Erro ao criar as atividades.');
     } finally {
       setCriandoAtividades(false);
@@ -248,22 +264,27 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!turmaId || !professorId || !disciplinaId) {
+      playDenialSound();
       setError(disciplinaOpcoes.length === 0 ? 'Cadastre uma disciplina em Docentes > Turmas antes de abrir a chamada.' : 'Preencha todos os campos obrigatórios (*).');
       return;
     }
     if (!dataAula) {
+      playDenialSound();
       setError('Informe a data da aula.');
       return;
     }
     if ((tipoAula === 'teorica' || tipoAula === 'pratica') && !temaAtual) {
+      playDenialSound();
       setError('O título ou tema da aula é obrigatório.');
       return;
     }
     if (tipoAula === 'atividade' && !atividadeId) {
+      playDenialSound();
       setError('Selecione uma atividade ou cadastre em Ajustes.');
       return;
     }
     if (chamadaAbertaNestaTurma) {
+      playDenialSound();
       setError(`Esta turma já possui a chamada "${chamadaAbertaNestaTurma.titulo || 'Aula'}" aberta no momento. Encerre-a antes de iniciar uma nova aula.`);
       return;
     }
@@ -298,6 +319,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       }
     } catch (err: any) {
       console.error('Erro ao abrir aula:', err);
+      playDenialSound();
       setError(err.message || 'Erro ao abrir chamada.');
     } finally {
       setLoading(false);

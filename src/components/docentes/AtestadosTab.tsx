@@ -115,7 +115,7 @@ export const AtestadosTab: React.FC<Props> = ({ atestados, alunos, turmaAlunos, 
         notify(`Atestado aprovado.${n > 0 ? ` ${n} falta(s) justificada(s).` : ''}`);
       } else {
         await dbOps.atualizarAtestado(at.id, { status, analisado_por: currentProfessor?.id });
-        notify('Atestado recusado.');
+        notify('Atestado recusado.', 'exclusao');
       }
     } catch (err: any) {
       notify(err.message || 'Erro ao atualizar o atestado.', 'erro');
@@ -132,7 +132,7 @@ export const AtestadosTab: React.FC<Props> = ({ atestados, alunos, turmaAlunos, 
     if (!ok) return;
     try {
       await dbOps.excluirAtestado(at.id);
-      notify('Atestado excluído.');
+      notify('Atestado excluído.', 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao excluir.', 'erro');
     }

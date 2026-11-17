@@ -7,6 +7,7 @@ import { Header } from './components/Header';
 import { BottomNav, TabType } from './components/BottomNav';
 import { ModalAbrirAula } from './components/ModalAbrirAula';
 import { ModalAjuda } from './components/ModalAjuda';
+import { playOpenCallSound, playPositiveSound, setSoundEnabledFlag } from './lib/sound';
 import { ModalMeuPerfil } from './components/ModalMeuPerfil';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { ConfirmProvider } from './components/ConfirmProvider';
@@ -295,26 +296,15 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
   });
 
   useEffect(() => {
-    localStorage.setItem('bmf4_sound_enabled', JSON.stringify(soundEnabled));
+    setSoundEnabledFlag(soundEnabled);
   }, [soundEnabled]);
 
   const handleToggleSound = () => {
     const next = !soundEnabled;
+    setSoundEnabledFlag(next);
     setSoundEnabled(next);
     if (next) {
-      try {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.3);
-      } catch (e) {}
+      playPositiveSound(true);
     }
   };
   const [modalAbrirAulaOpen, setModalAbrirAulaOpen] = useState(false);
@@ -497,6 +487,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
 
   const handleAbrirAula = async (payload: any) => {
     const novaChamada = await dbOps.criarChamada(payload);
+    playOpenCallSound();
     if (novaChamada?.id) {
       setTelaoChamadaId(novaChamada.id);
     }
@@ -684,7 +675,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 professores={professores}
                 atividades={atividades}
                 soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled(!soundEnabled)}
+                onToggleSound={handleToggleSound}
                 currentProfessor={currentProfessor}
               />
             </PageErrorBoundary>

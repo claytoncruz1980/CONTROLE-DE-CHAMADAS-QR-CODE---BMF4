@@ -3,6 +3,7 @@ import { Turma, Disciplina, Atividade, Aluno, Nota } from '../types/db';
 import { dbOps } from '../data/repository';
 import { FileText, Plus, Trash2, Edit, Check, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmProvider';
+import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
 
 interface NotasPageProps {
   turmas: Turma[];
@@ -65,6 +66,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
   const handleSalvarAtividade = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nomeAtiv || !selectedTurmaId || !selectedDiscId) {
+      playDenialSound();
       setError('Preencha os campos obrigatórios.');
       return;
     }
@@ -88,12 +90,14 @@ export const NotasPage: React.FC<NotasPageProps> = ({
           ordem: turmaAtividades.length + 1,
         });
       }
+      playPositiveSound();
       setNomeAtiv('');
       setSubtituloAtiv('');
       setEditAtivId(null);
       setShowNovaAtivModal(false);
     } catch (err: any) {
       console.error('Erro ao salvar atividade:', err);
+      playDenialSound();
       setError(err.message || 'Erro ao salvar atividade.');
     }
   };
@@ -108,8 +112,10 @@ export const NotasPage: React.FC<NotasPageProps> = ({
     if (!ok) return;
     try {
       await dbOps.excluirAtividade(id);
+      playDeleteSound();
     } catch (err: any) {
       console.error('Erro ao excluir atividade:', err);
+      playDenialSound();
       setError(err.message || 'Erro ao excluir atividade.');
     }
   };
@@ -119,6 +125,7 @@ export const NotasPage: React.FC<NotasPageProps> = ({
     if (valorStr === '') return;
     const valor = parseFloat(valorStr);
     if (isNaN(valor) || valor < 0 || valor > ativ.nota_maxima) {
+      playDenialSound();
       setErrorKey(key);
       setTimeout(() => setErrorKey(null), 2500);
       return;
@@ -133,11 +140,13 @@ export const NotasPage: React.FC<NotasPageProps> = ({
         aluno_id: alunoId,
         valor,
       });
+      playPositiveSound();
       // "Salvo" só aparece depois que o servidor confirmou
       setSavingKey(key);
       setTimeout(() => setSavingKey(null), 1500);
     } catch (err: any) {
       console.error('Erro ao salvar nota:', err);
+      playDenialSound();
       setErrorKey(key);
       setTimeout(() => setErrorKey(null), 4000);
     }

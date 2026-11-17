@@ -165,7 +165,7 @@ export const AlunosTab: React.FC<Props> = ({
     try {
       await dbOps.desvincularAlunosLote(turma.id, ids);
       setSelecionados(new Set());
-      notify(`${ids.length} aluno(s) removido(s) da turma.`);
+      notify(`${ids.length} aluno(s) removido(s) da turma.`, 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao remover da turma.', 'erro');
     }
@@ -183,7 +183,7 @@ export const AlunosTab: React.FC<Props> = ({
     try {
       await dbOps.excluirAlunosLote(ids);
       setSelecionados(new Set());
-      notify(`${ids.length} aluno(s) excluído(s).`);
+      notify(`${ids.length} aluno(s) excluído(s).`, 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao excluir aluno.', 'erro');
     }
@@ -201,7 +201,7 @@ export const AlunosTab: React.FC<Props> = ({
     try {
       await dbOps.limparTurmaAlunos(turma.id);
       setSelecionados(new Set());
-      notify('Turma esvaziada.');
+      notify('Turma esvaziada.', 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao limpar a turma.', 'erro');
     }

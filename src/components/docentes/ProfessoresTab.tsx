@@ -120,7 +120,7 @@ export const ProfessoresTab: React.FC<Props> = ({ professores, currentProfessor,
     if (!ok) return;
     try {
       await chamarApiAdmin('excluir', { id: p.id });
-      notify(`${p.nome} foi excluído.`);
+      notify(`${p.nome} foi excluído.`, 'exclusao');
     } catch (err: any) {
       notify(err.message || 'Erro ao excluir professor.', 'erro');
     }

@@ -1,9 +1,13 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle, AlertCircle, Info, X, AlertTriangle } from 'lucide-react';
-import { playPositiveSound, playAttentionSound } from '../lib/sound';
+import { playPositiveSound, playDenialSound } from '../lib/sound';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
+
+interface ToastOptions {
+  silent?: boolean;
+}
 
 interface Toast {
   id: string;
@@ -13,7 +17,7 @@ interface Toast {
 }
 
 interface ToastContextType {
-  toast: (type: ToastType, title: string, message?: string) => void;
+  toast: (type: ToastType, title: string, message?: string, options?: ToastOptions) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -21,12 +25,14 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const toast = useCallback((type: ToastType, title: string, message?: string) => {
+  const toast = useCallback((type: ToastType, title: string, message?: string, options?: ToastOptions) => {
     const id = Math.random().toString(36).substring(2, 9);
-    if (type === 'success') {
-      playPositiveSound();
-    } else if (type === 'error' || type === 'warning') {
-      playAttentionSound();
+    if (!options?.silent) {
+      if (type === 'success') {
+        playPositiveSound();
+      } else if (type === 'error' || type === 'warning') {
+        playDenialSound();
+      }
     }
     setToasts((prev) => [...prev, { id, type, title, message }]);
     setTimeout(() => {

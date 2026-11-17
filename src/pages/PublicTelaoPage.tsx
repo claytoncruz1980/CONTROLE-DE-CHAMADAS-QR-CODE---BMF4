@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Lock, Maximize, RefreshCw, CheckCircle } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { Chamada } from '../types/db';
+import { playPositiveSound } from '../lib/sound';
 
 interface PublicTelaoPageProps {
   chamadaId: string;
@@ -60,6 +61,7 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
               };
               setUltimoCheckin(item);
               setRecentCheckins(prev => [item, ...prev.slice(0, 4)]);
+              playPositiveSound();
               setTimeout(() => {
                 setUltimoCheckin(null);
               }, 4500);

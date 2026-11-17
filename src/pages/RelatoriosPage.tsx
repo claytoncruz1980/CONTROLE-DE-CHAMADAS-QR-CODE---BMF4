@@ -28,6 +28,7 @@ import {
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
 
 interface RelatoriosPageProps {
   turmas: Turma[];
@@ -319,8 +320,10 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         registrado_por: currentProfessor?.id,
       });
       await onPresencasChange?.();
+      playPositiveSound();
     } catch (err: any) {
       console.error('Erro ao corrigir presença:', err);
+      playDenialSound();
       setMensagemErro(err.message || 'Erro ao corrigir registro de presença.');
     } finally {
       setSalvandoCelula(null);
@@ -334,6 +337,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         setExcluindo(true);
         setMensagemErro(null);
         await dbOps.excluirChamada(chamadaParaExcluir.id);
+        playDeleteSound();
         setMensagemSucesso('Relatório de chamada excluído com sucesso!');
         if (chamadaDetalhes?.id === chamadaParaExcluir.id) {
           setChamadaDetalhes(null);
@@ -347,6 +351,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         setTimeout(() => setMensagemSucesso(null), 4000);
       } catch (err: any) {
         console.error('Erro ao excluir chamada:', err);
+        playDenialSound();
         setMensagemErro(err.message || 'Erro ao excluir o relatório da chamada.');
       } finally {
         setExcluindo(false);
@@ -359,11 +364,13 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         for (const id of selectedIds) {
           await dbOps.excluirChamada(id);
         }
+        playDeleteSound();
         setMensagemSucesso(`${selectedIds.size} relatórios excluídos com sucesso!`);
         setSelectedIds(new Set());
         setTimeout(() => setMensagemSucesso(null), 4000);
       } catch (err: any) {
         console.error('Erro ao excluir chamadas:', err);
+        playDenialSound();
         setMensagemErro(err.message || 'Erro ao excluir os relatórios.');
       } finally {
         setBulkExcluindo(false);

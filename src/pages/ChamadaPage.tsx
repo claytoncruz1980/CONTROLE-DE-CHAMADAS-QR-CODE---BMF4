@@ -8,6 +8,7 @@ import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
 import { EmailShareModal } from '../components/EmailShareModal';
+import { playCloseCallSound, playDeleteSound, playDenialSound, playOpenCallSound, playPositiveSound } from '../lib/sound';
 
 interface ChamadaPageProps {
   turmas: Turma[];
@@ -112,21 +113,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   // Sound chime helper
   const playChime = () => {
     if (!soundEnabled) return;
-    try {
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      gain.gain.setValueAtTime(0.1, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.3);
-    } catch (e) {
-      // ignore audio errors if blocked
-    }
+    playPositiveSound();
   };
 
   const periodosAtuais = (): ('1a' | '2a')[] => (periodo === 'integral' ? ['1a', '2a'] : [periodo]);
@@ -137,6 +124,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
     // Bloquear se estiver no intervalo
     if (isAberta && activeChamada.etapa === 'intervalo') {
+      playDenialSound();
       setActionError('Não é possível registrar presença durante o intervalo.');
       return;
     }
@@ -164,9 +152,11 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         }))
       );
       await onPresencasChange?.();
-      if (status === 'presente') playChime();
+      if (status === 'presente' || status === 'justificada') playPositiveSound();
+      else playDeleteSound();
     } catch (err: any) {
       console.error('Erro ao registrar presença:', err);
+      playDenialSound();
       setActionError(err.message || 'Erro ao registrar presença');
     }
   };
@@ -186,9 +176,10 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         }))
       );
       await dbOps.upsertPresencasBatch(linhas);
-      playChime();
+      playPositiveSound();
     } catch (err: any) {
       console.error('Erro ao marcar todos:', err);
+      playDenialSound();
       setActionError(err.message || 'Erro ao marcar todos');
     }
   };
@@ -206,8 +197,10 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     try {
       setActionError(null);
       await dbOps.apagarPresencasPeriodo(activeChamada.id, periodo);
+      playDeleteSound();
     } catch (err: any) {
       console.error('Erro ao zerar chamada:', err);
+      playDenialSound();
       setActionError(err.message || 'Erro ao zerar chamada');
     }
   };
@@ -224,7 +217,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     try {
       setActionError(null);
       await dbOps.encerrarPrimeiraAula(activeChamada.id, 'depois');
+      playCloseCallSound();
     } catch (err: any) {
+      playDenialSound();
       setActionError(err.message);
     }
   };
@@ -233,7 +228,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     try {
       setActionError(null);
       await dbOps.abrirSegundaChamada(activeChamada.id);
+      playOpenCallSound();
     } catch (err: any) {
+      playDenialSound();
       setActionError(err.message);
     }
   };
@@ -249,7 +246,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     try {
       setActionError(null);
       await dbOps.encerrarAula(activeChamada.id);
+      playCloseCallSound();
     } catch (err: any) {
+      playDenialSound();
       setActionError(err.message);
     }
   };
@@ -343,7 +342,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                         if (activeChamada && novo && novo !== (activeChamada.titulo || '')) {
                           try {
                             await dbOps.atualizarChamada(activeChamada.id, { titulo: novo });
+                            playPositiveSound();
                           } catch (err: any) {
+                            playDenialSound();
                             setActionError(err.message || 'Erro ao salvar o título da aula.');
                           }
                         }

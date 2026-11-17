@@ -3,6 +3,7 @@ import { Turma, Disciplina, Professor, Atividade } from '../types/db';
 import { dbOps } from '../data/repository';
 import { CartaoInstalarApp } from '../components/InstalarApp';
 import { Sliders, RefreshCw, CheckCircle, Database, Plus, AlertCircle } from 'lucide-react';
+import { playDenialSound, playPositiveSound } from '../lib/sound';
 
 interface AjustesPageProps {
   turmas: Turma[];
@@ -44,10 +45,12 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
 
   const handleCriarAtividadesSeed = async () => {
     if (!isAdmin) {
+      playDenialSound();
       setError('Apenas administradores podem gerar atividades em lote.');
       return;
     }
     if (!selectedTurmaId || !selectedDiscId) {
+      playDenialSound();
       setError('Selecione uma turma e uma disciplina.');
       return;
     }
@@ -70,10 +73,12 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
           });
         }
       }
+      playPositiveSound();
       setSeedSuccess(true);
       setTimeout(() => setSeedSuccess(false), 3000);
     } catch (err: any) {
       console.error('Erro ao criar atividades seed:', err);
+      playDenialSound();
       setError(err.message || 'Erro ao gerar atividades.');
     } finally {
       setSeeding(false);
@@ -141,8 +146,8 @@ export const AjustesPage: React.FC<AjustesPageProps> = ({
         <h2 className="text-lg font-bold">Preferências do Usuário</h2>
         <div className="flex items-center justify-between bg-[var(--color-bg-header)] p-4 rounded-2xl border border-white/5">
           <div>
-            <div className="font-medium text-white text-sm">Som de Confirmação de Presença</div>
-            <div className="text-xs text-[#8CA0BD]">Emite um bipe suave quando um aluno tem a presença confirmada</div>
+            <div className="font-medium text-white text-sm">Modo Som do Sistema</div>
+            <div className="text-xs text-[#8CA0BD]">Emite sons ao abrir/fechar chamada, confirmar, inserir, excluir e alerta de negação em erros</div>
           </div>
           <button
             onClick={onToggleSound}
