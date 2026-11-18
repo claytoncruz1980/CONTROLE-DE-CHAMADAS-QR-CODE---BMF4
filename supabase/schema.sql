@@ -754,6 +754,7 @@ begin
 end;
 $$;
 
+drop function if exists public._registrar_presenca_interna(uuid, uuid, text, text);
 create or replace function public._registrar_presenca_interna(
   p_chamada_id uuid,
   p_aluno_id uuid,
@@ -767,10 +768,13 @@ set search_path = public, extensions
 as $$
 declare
   v_chamada public.chamadas%rowtype;
+  v_chamada_json jsonb;
   v_aluno public.alunos%rowtype;
   v_periodos text[];
   v_p text;
   v_status text := 'presente';
+  v_formato text;
+  v_periodo_atual text;
 begin
   select * into v_chamada from public.chamadas where id = p_chamada_id;
   if not found then
@@ -787,6 +791,10 @@ begin
     return json_build_object('ok', false, 'codigo', 'fora_da_turma', 'mensagem', 'Aluno não pertence à turma desta chamada.');
   end if;
 
+  v_chamada_json := to_jsonb(v_chamada);
+  v_formato := coalesce(v_chamada_json->>'formato', '');
+  v_periodo_atual := coalesce(v_chamada_json->>'periodo_atual', '1a');
+
   -- Suporte a p_tipo como período ('1a', '2a', 'integral') ou como status ('presente', 'falta', 'justificada')
   if p_tipo in ('1a', '2a', 'integral') then
     v_periodos := case when p_tipo = 'integral' then array['1a', '2a'] else array[p_tipo] end;
@@ -796,8 +804,8 @@ begin
       v_status := p_tipo;
     end if;
     v_periodos := case
-      when v_chamada.formato = 'integral' then array['1a', '2a']
-      when coalesce(v_chamada.periodo_atual, '1a') = '2a' then array['2a']
+      when v_formato = 'integral' then array['1a', '2a']
+      when v_periodo_atual = '2a' then array['2a']
       else array['1a']
     end;
   end if;
@@ -824,6 +832,7 @@ begin
   );
 end;
 $$;
+revoke all on function public._registrar_presenca_interna(uuid, uuid, text, text) from public, anon, authenticated;
 
 
 -- 4) registrar_presenca_qr (token do QR) — reaproveita a lógica única ---

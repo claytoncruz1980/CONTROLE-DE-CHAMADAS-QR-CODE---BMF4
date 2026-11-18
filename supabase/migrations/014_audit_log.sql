@@ -1,4 +1,4 @@
--- BMF4 Neuro - Migração 010: Histórico de Alterações (Log de Auditoria)
+-- BMF4 Neuro - Migração 014: Histórico de Alterações (Log de Auditoria)
 
 create table if not exists public.historico_alteracoes (
   id uuid primary key default gen_random_uuid(),

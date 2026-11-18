@@ -1,4 +1,4 @@
--- BMF4 Neuro - Migração 009: Segurança Avançada, RLS, Tentativas de Login e Configurações
+-- BMF4 Neuro - Migração 008: Segurança Avançada, RLS, Tentativas de Login e Configurações
 
 -- 1. Habilitar RLS em todas as tabelas públicas
 alter table public.professores enable row level security;
@@ -131,78 +131,5 @@ create policy "Atestados storage exclusao" on storage.objects
   for delete to authenticated
   using (bucket_id = 'atestados' and public.eh_professor_ativo());
 
--- 7. Função interna de registro de presença com assinatura padronizada
-create or replace function public._registrar_presenca_interna(
-  p_chamada_id uuid,
-  p_aluno_id uuid,
-  p_tipo text,
-  p_origem text default 'qr_dinamico'
-)
-returns json
-language plpgsql
-security definer
-set search_path = public, extensions
-as $$
-declare
-  v_chamada public.chamadas%rowtype;
-  v_aluno public.alunos%rowtype;
-  v_periodos text[];
-  v_p text;
-  v_status text := 'presente';
-begin
-  select * into v_chamada from public.chamadas where id = p_chamada_id;
-  if not found then
-    return json_build_object('ok', false, 'codigo', 'erro', 'mensagem', 'Chamada não encontrada.');
-  end if;
-
-  select * into v_aluno from public.alunos where id = p_aluno_id;
-  if not found then
-    return json_build_object('ok', false, 'codigo', 'aluno_inexistente', 'mensagem', 'Aluno não encontrado.');
-  end if;
-
-  -- Valida se o aluno pertence à turma desta chamada
-  if not exists (select 1 from public.turma_alunos where turma_id = v_chamada.turma_id and aluno_id = p_aluno_id) then
-    return json_build_object('ok', false, 'codigo', 'fora_da_turma', 'mensagem', 'Aluno não pertence à turma desta chamada.');
-  end if;
-
-  -- Suporte a p_tipo como período ('1a', '2a', 'integral') ou como status ('presente', 'falta', 'justificada')
-  if p_tipo in ('1a', '2a', 'integral') then
-    v_periodos := case when p_tipo = 'integral' then array['1a', '2a'] else array[p_tipo] end;
-    v_status := 'presente';
-  else
-    if p_tipo in ('presente', 'falta', 'justificada') then
-      v_status := p_tipo;
-    end if;
-    v_periodos := case
-      when v_chamada.formato = 'integral' then array['1a', '2a']
-      when coalesce(v_chamada.periodo_atual, '1a') = '2a' then array['2a']
-      else array['1a']
-    end;
-  end if;
-
-  foreach v_p in array v_periodos loop
-    insert into public.presencas (chamada_id, aluno_id, periodo, status, origem, registrado_por)
-    values (p_chamada_id, p_aluno_id, v_p, v_status, coalesce(p_origem, 'qr_dinamico'), auth.uid())
-    on conflict (chamada_id, aluno_id, periodo)
-    do update set
-      status = excluded.status,
-      origem = excluded.origem,
-      registrado_por = coalesce(excluded.registrado_por, public.presencas.registrado_por),
-      updated_at = now();
-  end loop;
-
-  return json_build_object(
-    'ok', true,
-    'codigo', 'ok',
-    'mensagem', 'Presença registrada com sucesso!',
-    'aluno_id', p_aluno_id,
-    'nome', v_aluno.nome,
-    'nome_aluno', split_part(v_aluno.nome, ' ', 1),
-    'ra', v_aluno.ra
-  );
-end;
-$$;
-
--- 8. Revogações de segurança (sem comandos conflitantes de assinatura inexistente)
+-- 7. Revogações de EXECUTE para anon em funções internas/administrativas
 revoke all on function public.pin_dinamico(uuid, text, bigint) from public, anon, authenticated;
-
