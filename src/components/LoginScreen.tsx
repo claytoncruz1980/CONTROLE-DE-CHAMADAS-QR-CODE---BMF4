@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { Professor } from '../types/db';
-import { Shield, Eye, EyeOff, Tv, ArrowRight, UserCheck, Mail, Lock, X } from 'lucide-react';
+import { Shield, Eye, EyeOff, Tv, ArrowRight, UserCheck, Mail, Lock, X, HelpCircle } from 'lucide-react';
 import { NeuralBackground } from './NeuralBackground';
 import { playDenialSound, playPositiveSound } from '../lib/sound';
+import { ModalAjuda } from './ModalAjuda';
 
 interface LoginScreenProps {
   onLoginSuccess: () => void;
@@ -21,6 +22,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
 
   useEffect(() => {
     fetchProfessores();
@@ -130,17 +132,26 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
             <h2 className="text-lg font-bold tracking-tight">BMF4 Neuro</h2>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <span className="px-3 py-1 rounded-full border border-[var(--color-primary)]/40 text-[var(--color-primary)] text-xs font-semibold tracking-wider uppercase bg-[var(--color-primary)]/5">
             MEDICINA UNINOVE
           </span>
+          <button
+            type="button"
+            onClick={() => setShowHelpModal(true)}
+            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white hover:border-[var(--color-primary)]/40 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+            title="Guia: Como instalar e usar"
+          >
+            <HelpCircle className="w-4 h-4 text-[var(--color-primary)]" />
+            <span className="hidden sm:inline">Guia de Uso</span>
+          </button>
           {onOpenPublicTelao && (
             <button
               onClick={onOpenPublicTelao}
-              className="p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 transition-colors"
+              className="p-2 sm:p-2.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 transition-colors"
               title="Modo Telão Público"
             >
-              <Tv className="w-5 h-5" />
+              <Tv className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           )}
         </div>
@@ -301,7 +312,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
             <ArrowRight className="w-4 h-4" />
           </button>
 
-          <div className="text-center">
+          <div className="text-center pt-3 border-t border-white/5 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => {
@@ -311,6 +322,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
               className="text-xs text-[var(--color-primary)] hover:underline font-medium"
             >
               {altMode ? '← Voltar para seleção rápida de professores' : 'Entrar com outro e-mail'}
+            </button>
+            <span className="text-white/20 hidden sm:inline">•</span>
+            <button
+              type="button"
+              onClick={() => setShowHelpModal(true)}
+              className="text-xs text-[#8CA0BD] hover:text-[var(--color-primary)] hover:underline font-medium flex items-center gap-1.5"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+              <span>Como instalar e usar</span>
             </button>
           </div>
         </form>
@@ -334,9 +354,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
           >
             Política de privacidade
           </button>
+          {' • '}
+          <button
+            type="button"
+            onClick={() => setShowHelpModal(true)}
+            className="text-[var(--color-primary)] hover:underline font-semibold"
+          >
+            Como instalar e usar
+          </button>
         </p>
         <p>UNINOVE Medicina • Laboratório de Práticas Médicas e Morfofuncionais</p>
       </div>
+
+      {/* Modal Guia de Primeiro Acesso */}
+      <ModalAjuda isOpen={showHelpModal} onClose={() => setShowHelpModal(false)} />
 
       {/* Modal Política de Privacidade */}
       {showPrivacyModal && (

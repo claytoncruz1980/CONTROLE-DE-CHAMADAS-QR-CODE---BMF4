@@ -659,6 +659,8 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 atestados={atestados}
                 presencas={presencas}
                 chamadas={chamadas}
+                notas={notas}
+                atividades={atividades}
                 currentProfessor={currentProfessor}
                 selectedTurmaId={selectedTurmaId}
                 onSelectTurma={handleSelectTurma}

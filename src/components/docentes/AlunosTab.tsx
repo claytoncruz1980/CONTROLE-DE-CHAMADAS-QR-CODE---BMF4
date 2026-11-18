@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { AlertTriangle, Edit, FileUp, GraduationCap, Plus, Printer, Search, ShieldOff, Trash2, UserMinus, Users } from 'lucide-react';
+import { AlertTriangle, Edit, FileUp, GraduationCap, Plus, Printer, Search, ShieldOff, Trash2, UserMinus, Users, X } from 'lucide-react';
 import { Aluno, Chamada, Presenca, Professor, Turma, TurmaAluno } from '../../types/db';
 import { dbOps } from '../../data/repository';
 import { ImportarAlunosModal } from './ImportarAlunosModal';
@@ -13,6 +13,8 @@ interface Props {
   turmaAlunos: TurmaAluno[];
   presencas: Presenca[];
   chamadas: Chamada[];
+  notas?: any[];
+  atividades?: any[];
   professores: Professor[];
   selectedTurmaId: string;
   isAdmin: boolean;
@@ -26,7 +28,7 @@ type FormAluno = { id: string | null; nome: string; ra: string; curso: string; t
 const CURSOS = ['Medicina', 'Odontologia', 'Enfermagem', 'Biomedicina', 'Outro'];
 
 export const AlunosTab: React.FC<Props> = ({
-  alunos, turmas, turmaAlunos, presencas, chamadas, professores, selectedTurmaId, isAdmin, notify, onSelectTurma, onIrParaTurmas,
+  alunos, turmas, turmaAlunos, presencas, chamadas, notas = [], atividades = [], professores, selectedTurmaId, isAdmin, notify, onSelectTurma, onIrParaTurmas,
 }) => {
   const { confirmar } = useConfirm();
   const [busca, setBusca] = useState('');
@@ -36,6 +38,7 @@ export const AlunosTab: React.FC<Props> = ({
   const [form, setForm] = useState<FormAluno | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [alunoRelatorio, setAlunoRelatorio] = useState<Aluno | null>(null);
 
   const [importando, setImportando] = useState(false);
 
@@ -100,6 +103,52 @@ export const AlunosTab: React.FC<Props> = ({
     if (novo.has(id)) novo.delete(id);
     else novo.add(id);
     setSelecionados(novo);
+  };
+
+  const getAlunoStats = (alunoId: string) => {
+    if (!turma) return { total: 0, presentes: 0, faltas: 0, justificadas: 0, freq: null, historico: [] };
+    const encerradas = chamadas.filter(c => c.turma_id === turma.id && c.status === 'encerrada');
+    const presencasAluno = presencas.filter(p => p.aluno_id === alunoId);
+    const presencasMap = new Map<string, string>();
+    presencasAluno.forEach(p => presencasMap.set(`${p.chamada_id}_${p.periodo}`, p.status));
+
+    let pres = 0;
+    let faltas = 0;
+    let just = 0;
+    const historico = encerradas.map(c => {
+      const s1 = presencasMap.get(`${c.id}_1a`) || 'falta';
+      const s2 = presencasMap.get(`${c.id}_2a`) || 'falta';
+      if (s1 === 'presente') pres++; else if (s1 === 'justificada') just++; else faltas++;
+      if (s2 === 'presente') pres++; else if (s2 === 'justificada') just++; else faltas++;
+      return { chamada: c, s1, s2 };
+    });
+
+    const total = encerradas.length * 2;
+    const freq = total > 0 ? Math.min(100, ((pres + just) / total) * 100) : null;
+    return { total, presentes: pres, faltas, justificadas: just, freq, historico };
+  };
+
+  const renderFreqBadge = (freq: number | null) => {
+    if (freq === null) return <span className="text-[#8CA0BD]">Sem chamadas</span>;
+    if (freq < 75) {
+      return (
+        <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-bold whitespace-nowrap">
+          Risco &lt; 75% ({freq.toFixed(1)}%)
+        </span>
+      );
+    }
+    if (freq < 80) {
+      return (
+        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold whitespace-nowrap">
+          Atenção {freq.toFixed(1)}%
+        </span>
+      );
+    }
+    return (
+      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold whitespace-nowrap">
+        {freq.toFixed(1)}%
+      </span>
+    );
   };
 
   // ---------- Cadastro / edição ----------
@@ -324,7 +373,6 @@ export const AlunosTab: React.FC<Props> = ({
             </thead>
             <tbody className="divide-y divide-white/5">
               {visiveis.map(({ aluno, freq, turmaStr }) => {
-                const alerta = freq !== null && freq < 75;
                 return (
                   <tr key={aluno.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 px-2"><input type="checkbox" checked={selecionados.has(aluno.id)} onChange={() => alternarUm(aluno.id)} /></td>
@@ -332,7 +380,6 @@ export const AlunosTab: React.FC<Props> = ({
                     <td className="py-3 px-3 font-medium text-white">
                       {aluno.nome}
                       {aluno.observacoes && <span title={aluno.observacoes} className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-bold">OBS</span>}
-                      {alerta && <span className="ml-2 px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold">&lt;75%</span>}
                     </td>
                     {modoGeral && (
                       <td className="py-3 px-3">
@@ -341,9 +388,10 @@ export const AlunosTab: React.FC<Props> = ({
                         </span>
                       </td>
                     )}
-                    <td className={`py-3 px-3 text-center font-bold ${alerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>{freq === null ? '—' : `${freq.toFixed(1)}%`}</td>
+                    <td className="py-3 px-3 text-center">{renderFreqBadge(freq)}</td>
                     <td className="py-3 px-3">
                       <div className="flex justify-end gap-1.5">
+                        <button className={iconBtn} title="Relatório Individual PDF" onClick={() => setAlunoRelatorio(aluno)}><Printer className="w-4 h-4 text-emerald-400" /></button>
                         <button className={iconBtn} title="Editar" onClick={() => abrirEditar(aluno)}><Edit className="w-4 h-4" /></button>
                         <button className={iconBtn} title="Desvincular Dispositivo" onClick={() => desvincularDispositivoAluno(aluno.id)}><ShieldOff className="w-4 h-4 text-amber-400" /></button>
                         <button className={iconBtn} title="Remover da turma" onClick={() => removerDaTurma([aluno.id])}><UserMinus className="w-4 h-4" /></button>
@@ -357,6 +405,168 @@ export const AlunosTab: React.FC<Props> = ({
           </table>
         )}
       </div>
+
+      {/* Modal Relatório Individual do Aluno em PDF */}
+      {alunoRelatorio && (
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-[80] flex items-center justify-center p-4 overflow-y-auto print:p-0 print:bg-white print:text-black">
+          <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl text-[#E6EDF7] space-y-6 relative my-auto print:bg-white print:text-black print:border-none print:shadow-none print:max-w-none">
+            
+            <div className="flex items-center justify-between border-b border-white/10 pb-4 print:border-black/20">
+              <div>
+                <div className="text-[10px] text-[var(--color-primary)] uppercase tracking-wider font-bold">UNINOVE • Medicina • BMF4 Neuro</div>
+                <h2 className="text-lg font-bold text-white print:text-black">Relatório Individual do Aluno</h2>
+              </div>
+              <div className="flex items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="py-2 px-3.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs flex items-center gap-2 shadow-md hover:opacity-95"
+                >
+                  <Printer className="w-4 h-4" /> Imprimir / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAlunoRelatorio(null)}
+                  className="p-2 text-[#8CA0BD] hover:text-white rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {(() => {
+              const st = getAlunoStats(alunoRelatorio.id);
+              const alunoNotas = (notas || []).filter((n: any) => n.aluno_id === alunoRelatorio.id);
+              const risco = st.freq !== null && st.freq < 75;
+
+              return (
+                <div className="space-y-6 text-xs print:text-sm">
+                  {/* Dados do Aluno */}
+                  <div className="bg-[#0B1730] border border-white/10 p-4 rounded-2xl space-y-2 print:bg-slate-50 print:border-black/20">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div><span className="text-[#8CA0BD] print:text-gray-600">Nome:</span> <b className="text-white print:text-black">{alunoRelatorio.nome}</b></div>
+                      <div><span className="text-[#8CA0BD] print:text-gray-600">RA:</span> <b className="font-mono text-white print:text-black">{alunoRelatorio.ra}</b></div>
+                      <div><span className="text-[#8CA0BD] print:text-gray-600">Turma:</span> <b className="text-white print:text-black">{turma?.nome || '—'}</b></div>
+                      <div><span className="text-[#8CA0BD] print:text-gray-600">Curso:</span> <b className="text-white print:text-black">{alunoRelatorio.curso || 'Medicina'}</b></div>
+                    </div>
+                  </div>
+
+                  {/* Resumo Estatístico */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="bg-[#0B1730] border border-white/10 p-3 rounded-xl text-center print:bg-slate-50 print:border-black/20">
+                      <div className="text-[#8CA0BD] print:text-gray-600 text-[11px]">Total Aulas</div>
+                      <div className="text-base font-bold text-white print:text-black">{st.total}</div>
+                    </div>
+                    <div className="bg-[#0B1730] border border-white/10 p-3 rounded-xl text-center print:bg-slate-50 print:border-black/20">
+                      <div className="text-[#8CA0BD] print:text-gray-600 text-[11px]">Presenças</div>
+                      <div className="text-base font-bold text-emerald-400 print:text-black">{st.presentes}</div>
+                    </div>
+                    <div className="bg-[#0B1730] border border-white/10 p-3 rounded-xl text-center print:bg-slate-50 print:border-black/20">
+                      <div className="text-[#8CA0BD] print:text-gray-600 text-[11px]">Faltas / Abonadas</div>
+                      <div className="text-base font-bold text-amber-400 print:text-black">{st.faltas} / {st.justificadas}</div>
+                    </div>
+                    <div className="bg-[#0B1730] border border-white/10 p-3 rounded-xl text-center print:bg-slate-50 print:border-black/20">
+                      <div className="text-[#8CA0BD] print:text-gray-600 text-[11px]">Frequência Final</div>
+                      <div className={`text-base font-bold ${risco ? 'text-red-400' : 'text-emerald-400'}`}>
+                        {st.freq === null ? '—' : `${st.freq.toFixed(1)}%`}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Situação Acadêmica */}
+                  <div className={`p-4 rounded-2xl border flex items-center justify-between ${
+                    risco ? 'bg-red-500/10 border-red-500/30 text-red-300' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  }`}>
+                    <div>
+                      <div className="font-bold uppercase tracking-wider text-xs">Situação Acadêmica</div>
+                      <div className="text-sm font-black mt-0.5">
+                        {risco ? '⚠️ RISCO DE REPROVAÇÃO POR FREQUÊNCIA (< 75%)' : '✓ Frequência Regular (≥ 75%)'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Notas Registradas */}
+                  <div className="space-y-2">
+                    <h3 className="font-bold text-white print:text-black text-xs uppercase tracking-wider">Notas & Avaliações</h3>
+                    {alunoNotas.length === 0 ? (
+                      <p className="text-xs text-[#8CA0BD]">Nenhuma nota registrada para este aluno.</p>
+                    ) : (
+                      <table className="w-full text-left text-xs border border-white/10 print:border-black/20">
+                        <thead>
+                          <tr className="bg-[#0B1730] text-[#8CA0BD] border-b border-white/10 print:bg-slate-100 print:text-black">
+                            <th className="py-2 px-3">Atividade</th>
+                            <th className="py-2 px-3 text-center">Nota Atribuída</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 print:divide-black/10">
+                          {alunoNotas.map((n: any) => {
+                            const ativ = (atividades || []).find((a: any) => a.id === n.atividade_id);
+                            return (
+                              <tr key={n.id}>
+                                <td className="py-2 px-3 text-white print:text-black">{ativ?.nome || 'Atividade'}</td>
+                                <td className="py-2 px-3 text-center font-bold text-[var(--color-primary)] print:text-black">{n.valor}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+
+                  {/* Histórico Data a Data */}
+                  <div className="space-y-2">
+                    <h3 className="font-bold text-white print:text-black text-xs uppercase tracking-wider">Histórico Detalhado de Chamadas</h3>
+                    {st.historico.length === 0 ? (
+                      <p className="text-xs text-[#8CA0BD]">Nenhuma chamada encerrada registrada.</p>
+                    ) : (
+                      <div className="max-h-60 overflow-y-auto pr-1 border border-white/10 rounded-xl print:max-h-none print:overflow-visible">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="bg-[#0B1730] text-[#8CA0BD] border-b border-white/10 sticky top-0 print:bg-slate-100 print:text-black">
+                              <th className="py-2 px-3">Data</th>
+                              <th className="py-2 px-3">Título / Aula</th>
+                              <th className="py-2 px-3 text-center">1ª Aula</th>
+                              <th className="py-2 px-3 text-center">2ª Aula</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5 print:divide-black/10">
+                            {st.historico.map(({ chamada, s1, s2 }) => (
+                              <tr key={chamada.id}>
+                                <td className="py-2 px-3 font-mono text-[#8CA0BD] print:text-black">{chamada.data_aula.split('-').reverse().join('/')}</td>
+                                <td className="py-2 px-3 font-medium text-white print:text-black">{chamada.titulo || 'Aula Regular'}</td>
+                                <td className="py-2 px-3 text-center uppercase font-bold text-[10px]">
+                                  <span className={`px-2 py-0.5 rounded ${s1 === 'presente' ? 'text-emerald-400' : s1 === 'justificada' ? 'text-amber-400' : 'text-red-400'}`}>
+                                    {s1}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-3 text-center uppercase font-bold text-[10px]">
+                                  <span className={`px-2 py-0.5 rounded ${s2 === 'presente' ? 'text-emerald-400' : s2 === 'justificada' ? 'text-amber-400' : 'text-red-400'}`}>
+                                    {s2}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="print:hidden pt-4 border-t border-white/10 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setAlunoRelatorio(null)}
+                className="py-2.5 px-5 rounded-xl bg-white/10 text-white font-bold text-xs hover:bg-white/15 transition-colors"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {form && (
         <Modal

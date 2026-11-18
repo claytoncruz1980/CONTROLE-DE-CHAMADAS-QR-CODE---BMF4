@@ -266,8 +266,13 @@ export const Header: React.FC<HeaderProps> = ({
             <button onClick={onToggleSound} className={`p-2 rounded-xl border transition-colors shadow-sm ${soundEnabled ? 'bg-[var(--color-primary)]/15 border-[var(--color-primary)]/40 text-[var(--color-primary)]' : 'bg-[var(--color-surface)] border-white/10 text-[#8CA0BD]'}`} title="Som">
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
-            <button onClick={onOpenHelp} className="p-2 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white transition-colors shadow-sm" title="Ajuda">
-              <HelpCircle className="w-4 h-4" />
+            <button
+              onClick={onOpenHelp}
+              className="px-2.5 py-1.5 rounded-xl bg-[var(--color-surface)] border border-white/10 text-[#8CA0BD] hover:text-white hover:border-[var(--color-primary)]/40 transition-colors shadow-sm flex items-center gap-1.5 text-xs font-semibold"
+              title="Guia Rápido de Uso"
+            >
+              <HelpCircle className="w-4 h-4 text-[var(--color-primary)]" />
+              <span className="hidden xl:inline">Guia Rápido</span>
             </button>
             <button onClick={handleLogout} className="p-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors shadow-sm" title="Sair">
               <LogOut className="w-4 h-4" />

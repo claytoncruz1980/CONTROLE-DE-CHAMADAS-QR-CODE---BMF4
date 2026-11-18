@@ -18,6 +18,8 @@ interface DocentesPageProps {
   atestados: Atestado[];
   presencas: Presenca[];
   chamadas: Chamada[];
+  notas: any[];
+  atividades: any[];
   currentProfessor: Professor | null;
   selectedTurmaId: string;
   onSelectTurma: (id: string) => void;
@@ -26,7 +28,7 @@ interface DocentesPageProps {
 type SubTab = 'professores' | 'alunos' | 'turmas' | 'atestados';
 
 export const DocentesPage: React.FC<DocentesPageProps> = ({
-  professores, alunos, turmas, disciplinas, vinculos, turmaAlunos, atestados, presencas, chamadas,
+  professores, alunos, turmas, disciplinas, vinculos, turmaAlunos, atestados, presencas, chamadas, notas, atividades,
   currentProfessor, selectedTurmaId, onSelectTurma,
 }) => {
   const [subTab, setSubTab] = useState<SubTab>('alunos');
@@ -101,6 +103,8 @@ export const DocentesPage: React.FC<DocentesPageProps> = ({
           turmaAlunos={turmaAlunos}
           presencas={presencas}
           chamadas={chamadas}
+          notas={notas}
+          atividades={atividades}
           professores={professores}
           selectedTurmaId={selectedTurmaId}
           isAdmin={isAdmin}
