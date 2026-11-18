@@ -172,6 +172,27 @@ export const usePresencas = createRealtimeHook<Presenca>('presencas');
 export const useNotas = createRealtimeHook<Nota>('notas');
 export const useAtestados = createRealtimeHook<Atestado>('atestados');
 export const useTemasAula = createRealtimeHook<TemaAula>('temas_aula');
+export const useHistoricoAlteracoes = createRealtimeHook<any>('historico_alteracoes');
+
+export async function registrarLogAudit(
+  professor: { id?: string; nome?: string } | null,
+  acao: 'INSERT' | 'UPDATE' | 'DELETE',
+  tabela: string,
+  detalhes: string
+) {
+  try {
+    await supabase.from('historico_alteracoes').insert({
+      professor_id: professor?.id || null,
+      professor_nome: professor?.nome || 'Sistema',
+      acao,
+      tabela,
+      detalhes,
+    });
+  } catch (err) {
+    console.error('Erro ao registrar log de auditoria:', err);
+  }
+}
+
 
 // Direct table CRUD functions
 export const dbOps = {
@@ -494,7 +515,7 @@ export const dbOps = {
   },
 
   async getAtestadoSignedUrl(filePath: string) {
-    const { data, error } = await supabase.storage.from('atestados').createSignedUrl(filePath, 300);
+    const { data, error } = await supabase.storage.from('atestados').createSignedUrl(filePath, 60);
     if (error) throw error;
     return data.signedUrl;
   },
@@ -503,5 +524,18 @@ export const dbOps = {
     const { data, error } = await supabase.rpc('liberar_dispositivo_aluno', { p_aluno_id: aluno_id });
     if (error) throw error;
     return data;
+  },
+
+  async getConfiguracoes() {
+    const { data, error } = await supabase.from('configuracoes').select('*');
+    if (error) throw error;
+    const map: Record<string, string> = {};
+    (data || []).forEach((c: any) => { map[c.chave] = c.valor; });
+    return map;
+  },
+
+  async salvarConfiguracao(chave: string, valor: string) {
+    const { error } = await supabase.from('configuracoes').upsert({ chave, valor, updated_at: new Date().toISOString() });
+    if (error) throw error;
   }
 };

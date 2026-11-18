@@ -23,12 +23,14 @@ import {
   RefreshCw,
   Check,
   ChevronRight,
-  Edit3
+  Edit3,
+  Share2
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
+import { RelatorioShareModal, RelatorioSharePayload } from '../components/RelatorioShareModal';
 
 interface RelatoriosPageProps {
   turmas: Turma[];
@@ -80,6 +82,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   const [excluindo, setExcluindo] = useState(false);
   const [mensagemSucesso, setMensagemSucesso] = useState<string | null>(null);
   const [mensagemErro, setMensagemErro] = useState<string | null>(null);
+  const [sharePayload, setSharePayload] = useState<RelatorioSharePayload | null>(null);
   
   // Bulk selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -378,8 +381,26 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     }
   };
 
+  const truncarParaUrl = (texto: string, maxLen = 1350) => {
+    if (texto.length <= maxLen) return texto;
+    const corte = texto.slice(0, maxLen);
+    const ultimaQuebra = corte.lastIndexOf('\n');
+    const base = ultimaQuebra > 200 ? corte.slice(0, ultimaQuebra) : corte;
+    return `${base}\n...\n(Lista completa no arquivo PDF anexo ou copiada na área de transferência)`;
+  };
+
+  const workbookParaBlob = (wb: XLSX.WorkBook, filename: string) => {
+    const arr = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    return {
+      blob: new Blob([arr], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+      filename,
+    };
+  };
+
   // Exportar Relatório de Todas as Chamadas Filtradas
-  const exportarRelatorioChamadasPDF = () => {
+  const buildChamadasListaPdf = () => {
     const doc = new jsPDF();
     doc.setFontSize(16);
     doc.text('Relatório Geral de Chamadas e Aulas', 14, 18);
@@ -413,10 +434,13 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       headStyles: { fillColor: [14, 165, 233] },
     });
 
-    doc.save(`relatorio_chamadas_${new Date().toISOString().slice(0, 10)}.pdf`);
+    return {
+      doc,
+      filename: `relatorio_chamadas_${new Date().toISOString().slice(0, 10)}.pdf`,
+    };
   };
 
-  const exportarRelatorioChamadasExcel = () => {
+  const buildChamadasListaWorkbook = () => {
     const wsData = chamadasFiltradas.map(c => {
       const turma = turmasMap.get(c.turma_id)?.nome || '';
       const disc = discMap.get(c.disciplina_id)?.nome || '';
@@ -445,16 +469,98 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const ws = XLSX.utils.json_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Relatórios de Chamada');
-    XLSX.writeFile(wb, `relatorios_chamadas_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    return {
+      wb,
+      filename: `relatorios_chamadas_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    };
+  };
+
+  const exportarRelatorioChamadasPDF = () => {
+    const { doc, filename } = buildChamadasListaPdf();
+    doc.save(filename);
+  };
+
+  const exportarRelatorioChamadasExcel = () => {
+    const { wb, filename } = buildChamadasListaWorkbook();
+    XLSX.writeFile(wb, filename);
+  };
+
+  const abrirCompartilharChamadasFiltradas = () => {
+    const linhas = chamadasFiltradas.map(c => {
+      const turma = turmasMap.get(c.turma_id)?.nome || 'Turma';
+      const disc = discMap.get(c.disciplina_id)?.nome || 'Disciplina';
+      const stats = getChamadaStats(c);
+      const dataBr = c.data_aula ? c.data_aula.split('-').reverse().join('/') : '';
+      return `• ${dataBr} ${formatarHorario(c)} | ${turma} - ${disc} (${c.titulo || c.categoria}): ${stats.presentesCount}/${stats.totalPeriodos} presentes (${stats.taxaPresenca.toFixed(1)}%) [${c.status}]`;
+    });
+
+    const textoCompleto = [
+      'Relatório Geral de Chamadas - BMF4 Neuro',
+      `Total de relatórios: ${chamadasFiltradas.length}`,
+      '',
+      ...linhas,
+    ].join('\n');
+
+    setSharePayload({
+      titulo: 'Relatório Geral de Chamadas',
+      subtitulo: `${chamadasFiltradas.length} sessão(ões) filtrada(s)`,
+      assuntoEmail: `Relatório Geral de Chamadas BMF4 (${new Date().toLocaleDateString('pt-BR')})`,
+      textoCompleto,
+      textoResumoUrl: truncarParaUrl(textoCompleto),
+      gerarPdf: () => {
+        const { doc, filename } = buildChamadasListaPdf();
+        return { blob: doc.output('blob'), filename };
+      },
+      gerarExcel: () => {
+        const { wb, filename } = buildChamadasListaWorkbook();
+        return workbookParaBlob(wb, filename);
+      },
+    });
   };
 
   // Exportar Detalhes de Uma Chamada Individual
-  const exportarChamadaIndividualPDF = (c: Chamada) => {
-    const doc = new jsPDF();
+  const buildChamadaIndividualData = (c: Chamada) => {
     const turma = turmasMap.get(c.turma_id);
     const disc = discMap.get(c.disciplina_id);
     const prof = c.professor_id ? profMap.get(c.professor_id) : null;
     const stats = getChamadaStats(c);
+    const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === c.turma_id).map(ta => ta.aluno_id));
+    const listaAlunos = alunos.filter(a => alunoIdsInTurma.has(a.id)).sort((a, b) => a.nome.localeCompare(b.nome));
+    const chamadaPresencas = presencas.filter(p => p.chamada_id === c.id);
+
+    const statusFmt = (p?: Presenca) => {
+      if (!p) return c.status === 'encerrada' ? 'Falta' : 'Não registrado';
+      if (p.status === 'presente') return 'Presente';
+      if (p.status === 'justificada') return 'Justificada';
+      return 'Falta';
+    };
+
+    const origemFmt = (p?: Presenca) => {
+      if (!p) return '-';
+      if (p.origem === 'qr_dinamico') return 'QR Dinâmico';
+      if (p.origem === 'leitura_professor') return 'Leitura Prof';
+      return 'Manual';
+    };
+
+    const linhas = listaAlunos.map(a => {
+      const p1 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '1a');
+      const p2 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '2a');
+      const pOrigem = (p1 && p1.status !== 'falta') ? p1 : (p2 && p2.status !== 'falta') ? p2 : (p1 || p2);
+      return {
+        ra: a.ra,
+        nome: a.nome,
+        s1: statusFmt(p1),
+        s2: statusFmt(p2),
+        origem: origemFmt(pOrigem),
+      };
+    });
+
+    return { turma, disc, prof, stats, linhas };
+  };
+
+  const buildChamadaIndividualPdf = (c: Chamada) => {
+    const doc = new jsPDF();
+    const { turma, disc, prof, stats, linhas } = buildChamadaIndividualData(c);
 
     doc.setFontSize(16);
     doc.text(`Relatório de Chamada - ${turma?.nome || ''}`, 14, 18);
@@ -470,49 +576,93 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       c.titulo ? 43 : 37
     );
 
-    // Alunos da turma
-    const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === c.turma_id).map(ta => ta.aluno_id));
-    const listaAlunos = alunos.filter(a => alunoIdsInTurma.has(a.id)).sort((a, b) => a.nome.localeCompare(b.nome));
-    const chamadaPresencas = presencas.filter(p => p.chamada_id === c.id);
-
-    const body = listaAlunos.map(a => {
-      const p1 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '1a');
-      const p2 = chamadaPresencas.find(p => p.aluno_id === a.id && p.periodo === '2a');
-
-      const statusFmt = (p?: Presenca) => {
-        if (!p) return c.status === 'encerrada' ? 'Falta' : 'Não registrado';
-        if (p.status === 'presente') return 'Presente';
-        if (p.status === 'justificada') return 'Justificada';
-        return 'Falta';
-      };
-
-      const origemFmt = (p?: Presenca) => {
-        if (!p) return '-';
-        if (p.origem === 'qr_dinamico') return 'QR Dinâmico';
-        if (p.origem === 'leitura_professor') return 'Leitura Prof';
-        return 'Manual';
-      };
-
-      const pOrigem = (p1 && p1.status !== 'falta') ? p1 : (p2 && p2.status !== 'falta') ? p2 : (p1 || p2);
-
-      return [
-        a.ra,
-        a.nome,
-        statusFmt(p1),
-        statusFmt(p2),
-        origemFmt(pOrigem),
-      ];
-    });
-
     autoTable(doc, {
       startY: c.titulo ? 49 : 43,
       head: [['RA', 'Aluno', '1ª Aula', '2ª Aula', 'Origem']],
-      body,
+      body: linhas.map(l => [l.ra, l.nome, l.s1, l.s2, l.origem]),
       styles: { fontSize: 8 },
       headStyles: { fillColor: [14, 165, 233] },
     });
 
-    doc.save(`chamada_${turma?.nome || 'turma'}_${c.data_aula}.pdf`);
+    return {
+      doc,
+      filename: `chamada_${turma?.nome || 'turma'}_${c.data_aula}.pdf`,
+    };
+  };
+
+  const buildChamadaIndividualWorkbook = (c: Chamada) => {
+    const { turma, linhas } = buildChamadaIndividualData(c);
+    const wsData = linhas.map(l => ({
+      RA: l.ra,
+      Aluno: l.nome,
+      '1ª Aula': l.s1,
+      '2ª Aula': l.s2,
+      Origem: l.origem,
+    }));
+    const ws = XLSX.utils.json_to_sheet(wsData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Chamada');
+    return {
+      wb,
+      filename: `chamada_${turma?.nome || 'turma'}_${c.data_aula}.xlsx`,
+    };
+  };
+
+  const exportarChamadaIndividualPDF = (c: Chamada) => {
+    const { doc, filename } = buildChamadaIndividualPdf(c);
+    doc.save(filename);
+  };
+
+  const abrirCompartilharChamadaIndividual = (c: Chamada) => {
+    const { turma, disc, prof, stats, linhas } = buildChamadaIndividualData(c);
+    const abrev = (s: string) => (s === 'Presente' ? 'P' : s === 'Justificada' ? 'J' : s === 'Falta' ? 'F' : '-');
+    const faltosos = linhas.filter(l => l.s1 === 'Falta' || (stats.periodosCount === 2 && l.s2 === 'Falta'));
+
+    const cabecalho = [
+      `Relatório de Chamada - ${turma?.nome || 'Turma'}`,
+      `Disciplina: ${disc?.nome || 'Disciplina'}${c.titulo ? ` | Tema: ${c.titulo}` : ''}`,
+      `Data: ${formatarData(c.data_aula)} | Horário: ${formatarHorario(c)}`,
+      `Docente: ${prof?.nome || 'Não informado'}`,
+      `Presentes: ${stats.presentesCount}${stats.periodosCount === 2 ? ` (1ª: ${stats.presentes1a}, 2ª: ${stats.presentes2a})` : ''} | Faltas: ${stats.faltasCount} | Frequência: ${stats.taxaPresenca.toFixed(1)}% (${stats.totalAlunos} alunos)`,
+    ];
+
+    const listaTexto = linhas.map(l =>
+      stats.periodosCount === 2
+        ? `• ${l.nome} (${l.ra}): 1ª ${abrev(l.s1)} | 2ª ${abrev(l.s2)}`
+        : `• ${l.nome} (${l.ra}): ${abrev(l.s1)}`
+    );
+
+    const textoCompleto = [...cabecalho, '', 'Lista de Alunos:', ...listaTexto].join('\n');
+
+    const textoCurtoLista =
+      faltosos.length > 0 && linhas.length > 20
+        ? [
+            ...cabecalho,
+            '',
+            `Faltas registradas (${faltosos.length}):`,
+            ...faltosos.map(l =>
+              stats.periodosCount === 2
+                ? `• ${l.nome} (${l.ra}): 1ª ${abrev(l.s1)} | 2ª ${abrev(l.s2)}`
+                : `• ${l.nome} (${l.ra}): ${abrev(l.s1)}`
+            ),
+          ].join('\n')
+        : textoCompleto;
+
+    setSharePayload({
+      titulo: `Chamada ${turma?.nome || ''} - ${c.titulo || disc?.nome || ''}`.trim(),
+      subtitulo: `${formatarData(c.data_aula)} · ${stats.presentesCount} presentes · ${stats.taxaPresenca.toFixed(1)}%`,
+      assuntoEmail: `Relatório de Chamada - ${turma?.nome || ''} (${disc?.nome || ''}) - ${formatarData(c.data_aula)}`,
+      textoCompleto,
+      textoResumoUrl: truncarParaUrl(textoCurtoLista),
+      gerarPdf: () => {
+        const { doc, filename } = buildChamadaIndividualPdf(c);
+        return { blob: doc.output('blob'), filename };
+      },
+      gerarExcel: () => {
+        const { wb, filename } = buildChamadaIndividualWorkbook(c);
+        return workbookParaBlob(wb, filename);
+      },
+    });
   };
 
   // ==========================================
@@ -569,13 +719,13 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
   const filteredStats = filtroAlerta ? studentStats.filter(s => s.frequencia < 75) : studentStats;
 
-  const exportPDFOriginal = () => {
+  const buildFrequenciaPdf = () => {
     const doc = new jsPDF();
     doc.text(`Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''}`, 14, 20);
     autoTable(doc, {
       startY: 25,
       head: [['RA', 'Nome do Aluno', 'Presenças / Justificadas', 'Faltas', 'Frequência (%)']],
-      body: studentStats.map(s => [
+      body: filteredStats.map(s => [
         s.aluno.ra,
         s.aluno.nome,
         s.presentes,
@@ -583,11 +733,14 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         `${s.frequencia.toFixed(1)}%`
       ]),
     });
-    doc.save(`relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.pdf`);
+    return {
+      doc,
+      filename: `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.pdf`,
+    };
   };
 
-  const exportExcelOriginal = () => {
-    const wsData = studentStats.map(s => ({
+  const buildFrequenciaWorkbook = () => {
+    const wsData = filteredStats.map(s => ({
       RA: s.aluno.ra,
       Nome: s.aluno.nome,
       'Presenças/Justificadas': s.presentes,
@@ -597,11 +750,24 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const ws = XLSX.utils.json_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Frequência');
-    XLSX.writeFile(wb, `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.xlsx`);
+    return {
+      wb,
+      filename: `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.xlsx`,
+    };
+  };
+
+  const exportPDFOriginal = () => {
+    const { doc, filename } = buildFrequenciaPdf();
+    doc.save(filename);
+  };
+
+  const exportExcelOriginal = () => {
+    const { wb, filename } = buildFrequenciaWorkbook();
+    XLSX.writeFile(wb, filename);
   };
 
   const exportCSVOriginal = () => {
-    const wsData = studentStats.map(s => ({
+    const wsData = filteredStats.map(s => ({
       RA: s.aluno.ra,
       Nome: s.aluno.nome,
       'Presencas/Justificadas': s.presentes,
@@ -612,6 +778,41 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Frequencia');
     XLSX.writeFile(wb, `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.csv`, { bookType: 'csv' });
+  };
+
+  const abrirCompartilharFrequencia = () => {
+    const discLabel =
+      selectedDiscId === 'todos' ? 'Todas as Disciplinas' : discMap.get(selectedDiscId)?.nome || 'Disciplina';
+    const perLabel =
+      selectedPeriodo === 'todos' ? '1ª & 2ª Aula' : selectedPeriodo === '1a' ? '1ª Aula' : '2ª Aula';
+
+    const linhas = filteredStats.map(
+      s => `• ${s.aluno.nome} (${s.aluno.ra}): ${s.frequencia.toFixed(1)}% (${s.presentes}P / ${s.faltas}F)`
+    );
+
+    const textoCompleto = [
+      `Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''}`,
+      `Disciplina: ${discLabel} | Período: ${perLabel}`,
+      `Aulas encerradas contabilizadas: ${totalChamadasFreq} | Alunos exibidos: ${filteredStats.length}${filtroAlerta ? ' (Somente <75%)' : ''}`,
+      '',
+      ...linhas,
+    ].join('\n');
+
+    setSharePayload({
+      titulo: `Frequência - ${turmaObjFreq?.nome || 'Turma'}`,
+      subtitulo: `${discLabel} · ${filteredStats.length} aluno(s)`,
+      assuntoEmail: `Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''} (${discLabel})`,
+      textoCompleto,
+      textoResumoUrl: truncarParaUrl(textoCompleto),
+      gerarPdf: () => {
+        const { doc, filename } = buildFrequenciaPdf();
+        return { blob: doc.output('blob'), filename };
+      },
+      gerarExcel: () => {
+        const { wb, filename } = buildFrequenciaWorkbook();
+        return workbookParaBlob(wb, filename);
+      },
+    });
   };
 
   const limparFiltrosChamadas = () => {
@@ -745,6 +946,15 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
                   <span className="hidden sm:inline">Exportar Excel</span>
+                </button>
+                <button
+                  onClick={abrirCompartilharChamadasFiltradas}
+                  disabled={chamadasFiltradas.length === 0}
+                  className="py-1.5 px-3 rounded-xl bg-[var(--color-primary)]/15 border border-[var(--color-primary)]/30 text-[var(--color-primary)] font-bold text-xs hover:bg-[var(--color-primary)]/25 transition-colors flex items-center gap-1.5 disabled:opacity-40"
+                  title="Compartilhar relatórios por WhatsApp ou E-mail"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Compartilhar</span>
                 </button>
               </div>
             </div>
@@ -1129,7 +1339,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Botões de Ação do Card: Detalhes & Exclusão */}
+                      {/* Botões de Ação do Card: Detalhes, Compartilhar & Exclusão */}
                       <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2">
                         <button
                           onClick={() => {
@@ -1140,6 +1350,15 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                         >
                           <Eye className="w-3.5 h-3.5 text-[var(--color-primary)]" />
                           <span>Ver Lista Completa</span>
+                        </button>
+
+                        <button
+                          onClick={() => abrirCompartilharChamadaIndividual(c)}
+                          className="py-2 px-3 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/25 text-[var(--color-primary)] font-bold text-xs hover:bg-[var(--color-primary)]/20 transition-colors flex items-center gap-1.5"
+                          title="Compartilhar por WhatsApp ou E-mail"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Compartilhar</span>
                         </button>
 
                         {/* FUNCIONALIDADE DE EXCLUSÃO PARA CADA RELATÓRIO */}
@@ -1239,6 +1458,15 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>Exportar CSV</span>
+              </button>
+
+              <button
+                onClick={abrirCompartilharFrequencia}
+                disabled={filteredStats.length === 0}
+                className="py-2.5 px-4 rounded-xl bg-[var(--color-primary)]/15 border border-[var(--color-primary)]/30 text-[var(--color-primary)] font-bold text-xs hover:bg-[var(--color-primary)]/25 transition-colors flex items-center gap-2 disabled:opacity-40"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Compartilhar</span>
               </button>
             </div>
           </div>
@@ -1415,6 +1643,15 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 >
                   {editandoPresencas ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
                   <span>{editandoPresencas ? 'Concluir Edição' : 'Corrigir Presenças'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirCompartilharChamadaIndividual(chamadaDetalhes)}
+                  className="py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold hover:bg-emerald-500/25 transition-colors flex items-center gap-1.5"
+                  title="Compartilhar por WhatsApp ou E-mail"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Compartilhar</span>
                 </button>
                 <button
                   onClick={() => exportarChamadaIndividualPDF(chamadaDetalhes)}
@@ -1682,6 +1919,13 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
           </div>
         </div>
       )}
+
+      <RelatorioShareModal
+        isOpen={Boolean(sharePayload)}
+        onClose={() => setSharePayload(null)}
+        payload={sharePayload}
+        currentEmail={currentProfessor?.email}
+      />
     </div>
   );
 };

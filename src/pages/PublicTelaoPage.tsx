@@ -203,10 +203,10 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
     >
       {/* Live Check-in Notification Banner on Projection Screen */}
       {ultimoCheckin && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-slate-950 px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border-2 border-white/20 max-w-[92vw]">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-slate-950 px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border-2 border-white/20 max-w-[92vw] animate-bounce">
           <CheckCircle className="w-7 h-7 shrink-0 text-slate-950" />
           <div className="min-w-0">
-            <div className="font-black text-sm uppercase tracking-wider">Presença Confirmada!</div>
+            <div className="font-black text-sm uppercase tracking-wider">✓ Presença Confirmada!</div>
             <div className="text-xs font-semibold truncate">{ultimoCheckin.nome} (RA: {ultimoCheckin.ra}) • {ultimoCheckin.horario}</div>
           </div>
         </div>
@@ -224,9 +224,17 @@ export const PublicTelaoPage: React.FC<PublicTelaoPageProps> = ({ chamadaId, tel
           <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#00BFA6]/20 text-[#00BFA6] font-mono text-xs sm:text-sm font-bold uppercase whitespace-nowrap shrink-0">
             {periodo === 'integral' ? 'Integral' : periodo === '2a' ? '2ª Aula' : '1ª Aula'}
           </span>
-          <div className="bg-[#0F1B33] border border-white/10 px-2.5 sm:px-3 py-1 rounded-xl text-xs font-mono text-[#8CA0BD] whitespace-nowrap shrink-0">
-            Presentes: <b className="text-white">{currentState.total_presentes}</b> / {currentState.total_alunos}
-          </div>
+          {(() => {
+            const totalAlunos = currentState.total_alunos || 0;
+            const totalPresentes = currentState.total_presentes || 0;
+            const pct = totalAlunos > 0 ? Math.round((totalPresentes / totalAlunos) * 100) : 0;
+            return (
+              <div className="bg-[#0F1B33] border border-white/15 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-mono text-white flex items-center gap-2 shadow-lg">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                <span>Presentes: <b className="text-emerald-400 font-black">{totalPresentes}</b> / {totalAlunos} <span className="text-[#8CA0BD]">({pct}%)</span></span>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

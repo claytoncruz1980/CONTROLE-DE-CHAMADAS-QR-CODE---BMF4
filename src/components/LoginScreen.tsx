@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { Professor } from '../types/db';
-import { Shield, Eye, EyeOff, Tv, ArrowRight, UserCheck, Mail, Lock } from 'lucide-react';
+import { Shield, Eye, EyeOff, Tv, ArrowRight, UserCheck, Mail, Lock, X } from 'lucide-react';
 import { NeuralBackground } from './NeuralBackground';
 import { playDenialSound, playPositiveSound } from '../lib/sound';
 
@@ -20,6 +20,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
   useEffect(() => {
     fetchProfessores();
@@ -49,26 +50,70 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
     try {
       setLoading(true);
       setError(null);
-      const { error: authError } = await supabase.auth.signInWithPassword({
-        email: emailToUse.trim().toLowerCase(),
-        password: pin.trim(),
+
+      let session: any = null;
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailToUse, pin }),
+        });
+        const text = await res.text();
+        let data: any = {};
+        if (text && text.trim().startsWith('{')) {
+          try {
+            data = JSON.parse(text);
+          } catch (e) {}
+        }
+        if (res.ok && data.session) {
+          session = data.session;
+        } else if (!res.ok && data.error) {
+          throw new Error(data.error);
+        }
+      } catch (apiErr: any) {
+        console.log('API /api/auth/login indisponível ou vazia, usando autenticação direta do Supabase Auth:', apiErr);
+      }
+
+      if (!session) {
+        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+          email: emailToUse.trim().toLowerCase(),
+          password: pin.trim(),
+        });
+        if (authError || !authData.session) {
+          throw new Error(authError?.message || 'PIN incorreto ou e-mail inválido.');
+        }
+        session = authData.session;
+      }
+
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
       });
-      if (authError) throw authError;
+      if (sessionError) throw sessionError;
+
+      try {
+        await supabase.from('historico_alteracoes').insert({
+          professor_id: session.user?.id || null,
+          professor_nome: selectedProf?.nome || emailToUse,
+          acao: 'UPDATE',
+          tabela: 'professores',
+          detalhes: `Login realizado com sucesso por ${emailToUse}`,
+        });
+      } catch (logErr) {
+        // ignora erro de log para não bloquear o login
+      }
+
       playPositiveSound();
       onLoginSuccess();
     } catch (err: any) {
       console.error('Erro no login:', err);
       playDenialSound();
-      if (err.message === 'Email not confirmed') {
-        setError('E-mail ainda não confirmado. Verifique sua caixa de entrada ou altere as configurações no Supabase.');
-      } else {
-        setError('PIN incorreto ou e-mail inválido. Verifique seus dados.');
-      }
+      setError(err.message || 'PIN incorreto ou e-mail inválido. Verifique seus dados.');
     } finally {
       setLoading(false);
     }
   };
-
 
   const filteredProfs = professores.filter(p =>
     p.nome.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -233,7 +278,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
                 maxLength={6}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="123456"
+                placeholder="••••••"
                 className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl pl-10 pr-12 py-3 text-sm text-white placeholder-[#8CA0BD]/50 focus:outline-none focus:border-[var(--color-primary)] font-mono tracking-widest"
                 required
               />
@@ -278,10 +323,67 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
         )}
       </div>
 
-      {/* Footer */}
-      <div className="text-center text-xs text-[#8CA0BD] pb-2">
-        UNINOVE Medicina • Laboratório de Práticas Médicas e Morfofuncionais
+      {/* Footer & LGPD notice */}
+      <div className="max-w-xl mx-auto w-full text-center text-xs text-[#8CA0BD] pb-2 space-y-1.5">
+        <p className="leading-relaxed">
+          Os dados (nome, RA, presença e atestados) são usados apenas para controle de frequência da disciplina e acessados somente pelos docentes autorizados.{' '}
+          <button
+            type="button"
+            onClick={() => setShowPrivacyModal(true)}
+            className="text-[var(--color-primary)] hover:underline font-semibold"
+          >
+            Política de privacidade
+          </button>
+        </p>
+        <p>UNINOVE Medicina • Laboratório de Práticas Médicas e Morfofuncionais</p>
       </div>
+
+      {/* Modal Política de Privacidade */}
+      {showPrivacyModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+          <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-[#E6EDF7] space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h2 className="text-base font-bold text-white">Política de Privacidade (LGPD)</h2>
+              <button
+                type="button"
+                onClick={() => setShowPrivacyModal(false)}
+                className="p-1.5 text-[#8CA0BD] hover:text-white rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs text-[#8CA0BD] leading-relaxed max-h-80 overflow-y-auto pr-1">
+              <div>
+                <b className="text-white block mb-1">1. Dados Coletados</b>
+                Nome completo, número de matrícula (RA), registros de presença em aulas (com data, período e dispositivo) e atestados médicos enviados.
+              </div>
+              <div>
+                <b className="text-white block mb-1">2. Finalidade do Tratamento</b>
+                Controle acadêmico de frequência, homologação de justificativas de ausência e acompanhamento de atividades práticas e teóricas da disciplina.
+              </div>
+              <div>
+                <b className="text-white block mb-1">3. Compartilhamento e Acesso</b>
+                Os dados são acessados exclusivamente pelos professores responsáveis pela disciplina e administradores do sistema em ambiente seguro. Não há comercialização ou compartilhamento com terceiros.
+              </div>
+              <div>
+                <b className="text-white block mb-1">4. Retenção dos Dados</b>
+                Os registros são mantidos durante o período letivo correspondente e arquivados conforme as normas institucionais aplicáveis.
+              </div>
+              <div>
+                <b className="text-white block mb-1">5. Contato do Responsável</b>
+                Para dúvidas ou solicitações sobre privacidade e dados pessoais, entre em contato com a coordenação através do e-mail: <span className="text-[var(--color-primary)] font-medium">coordenacao@uninove.br</span>.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPrivacyModal(false)}
+              className="w-full py-2.5 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs shadow-md hover:opacity-95 transition-opacity"
+            >
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

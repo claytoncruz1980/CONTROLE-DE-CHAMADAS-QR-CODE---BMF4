@@ -10,6 +10,7 @@ import setupHandler from './api/professores/setup.js';
 import meuPerfilHandler from './api/professores/meu-perfil.js';
 import keepaliveHandler from './api/keepalive.js';
 import enviarEmailHandler from './api/enviar-email.js';
+import loginHandler from './api/auth/login.js';
 
 dotenv.config();
 
@@ -34,6 +35,7 @@ async function startServer() {
   app.post('/api/keepalive', (req, res) => keepaliveHandler(req, res));
   app.get('/api/enviar-email', (req, res) => enviarEmailHandler(req, res));
   app.post('/api/enviar-email', (req, res) => enviarEmailHandler(req, res));
+  app.post('/api/auth/login', (req, res) => loginHandler(req, res));
 
   const isProduction = process.env.NODE_ENV === 'production';
 

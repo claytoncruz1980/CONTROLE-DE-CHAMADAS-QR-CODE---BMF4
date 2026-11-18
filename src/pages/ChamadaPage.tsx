@@ -53,6 +53,57 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [permitirCorrecao, setPermitirCorrecao] = useState(false);
+  const [offlinePendingCount, setOfflinePendingCount] = useState(0);
+
+  useEffect(() => {
+    const updateQueueCount = () => {
+      try {
+        const queue = JSON.parse(localStorage.getItem('bmf4_offline_queue') || '[]');
+        setOfflinePendingCount(queue.flat().length);
+      } catch (e) {
+        setOfflinePendingCount(0);
+      }
+    };
+    updateQueueCount();
+
+    const syncOfflineQueue = async () => {
+      if (!navigator.onLine) return;
+      try {
+        const queue = JSON.parse(localStorage.getItem('bmf4_offline_queue') || '[]');
+        if (queue.length === 0) return;
+
+        const allItems = queue.flat();
+        if (allItems.length > 0) {
+          await dbOps.upsertPresencasBatch(allItems);
+          localStorage.removeItem('bmf4_offline_queue');
+          setOfflinePendingCount(0);
+          playPositiveSound();
+          setActionError(null);
+          await onPresencasChange?.();
+        }
+      } catch (err) {
+        console.warn('Erro ao sincronizar fila offline:', err);
+      }
+    };
+
+    window.addEventListener('online', syncOfflineQueue);
+    const interval = setInterval(syncOfflineQueue, 10000);
+    return () => {
+      window.removeEventListener('online', syncOfflineQueue);
+      clearInterval(interval);
+    };
+  }, [onPresencasChange]);
+
+  const queueOfflineBatch = (items: any[]) => {
+    try {
+      const queue = JSON.parse(localStorage.getItem('bmf4_offline_queue') || '[]');
+      queue.push(items);
+      localStorage.setItem('bmf4_offline_queue', JSON.stringify(queue));
+      setOfflinePendingCount(queue.flat().length);
+    } catch (e) {
+      console.error('Erro ao salvar na fila offline:', e);
+    }
+  };
 
   // Chamada em foco: a aberta mais recente da turma; sem aberta, a mais recente encerrada
   const turmaChamadas = chamadas
@@ -141,19 +192,32 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         periodosRegistrar = isIntegralChamada ? ['1a', '2a'] : periodosValidos;
       }
 
-      await dbOps.upsertPresencasBatch(
-        periodosRegistrar.map(p => ({
-          chamada_id: activeChamada.id,
-          aluno_id: alunoId,
-          periodo: p,
-          status,
-          origem: 'manual',
-          registrado_por: currentProfessor?.id,
-        }))
-      );
-      await onPresencasChange?.();
-      if (status === 'presente' || status === 'justificada') playPositiveSound();
-      else playDeleteSound();
+      const payload = periodosRegistrar.map(p => ({
+        chamada_id: activeChamada.id,
+        aluno_id: alunoId,
+        periodo: p,
+        status,
+        origem: 'manual',
+        registrado_por: currentProfessor?.id,
+      }));
+
+      if (!navigator.onLine) {
+        queueOfflineBatch(payload);
+        setActionError('Modo Offline — Alteração salva localmente. Sincronizará assim que houver conexão.');
+        playPositiveSound();
+        return;
+      }
+
+      try {
+        await dbOps.upsertPresencasBatch(payload);
+        await onPresencasChange?.();
+        if (status === 'presente' || status === 'justificada') playPositiveSound();
+        else playDeleteSound();
+      } catch (netErr) {
+        queueOfflineBatch(payload);
+        setActionError('Falha de rede — Alteração salva na fila offline. Sincronizará automaticamente.');
+        playPositiveSound();
+      }
     } catch (err: any) {
       console.error('Erro ao registrar presença:', err);
       playDenialSound();
@@ -175,8 +239,22 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
           registrado_por: currentProfessor?.id,
         }))
       );
-      await dbOps.upsertPresencasBatch(linhas);
-      playPositiveSound();
+
+      if (!navigator.onLine) {
+        queueOfflineBatch(linhas);
+        setActionError('Modo Offline — Alterações salvas localmente. Sincronizarão assim que houver conexão.');
+        playPositiveSound();
+        return;
+      }
+
+      try {
+        await dbOps.upsertPresencasBatch(linhas);
+        playPositiveSound();
+      } catch (netErr) {
+        queueOfflineBatch(linhas);
+        setActionError('Falha de rede — Alterações salvas na fila offline. Sincronizarão automaticamente.');
+        playPositiveSound();
+      }
     } catch (err: any) {
       console.error('Erro ao marcar todos:', err);
       playDenialSound();
@@ -287,6 +365,37 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
 
       {activeChamada && <AlertasPresenca chamadaId={activeChamada.id} />}
+      {offlinePendingCount > 0 && (
+        <div className="bg-amber-500/15 border border-amber-500/30 text-amber-300 p-3.5 rounded-2xl text-xs flex items-center justify-between gap-3 shadow-lg">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 animate-pulse text-amber-400" />
+            <span>Modo Offline — <b>{offlinePendingCount}</b> alteração(ões) pendente(s) de sincronização local.</span>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              if (navigator.onLine) {
+                try {
+                  const queue = JSON.parse(localStorage.getItem('bmf4_offline_queue') || '[]');
+                  if (queue.length > 0) {
+                    await dbOps.upsertPresencasBatch(queue.flat());
+                    localStorage.removeItem('bmf4_offline_queue');
+                    setOfflinePendingCount(0);
+                    playPositiveSound();
+                    setActionError(null);
+                    await onPresencasChange?.();
+                  }
+                } catch (e: any) {
+                  setActionError(e.message || 'Erro ao sincronizar');
+                }
+              }
+            }}
+            className="px-3 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 font-bold text-xs whitespace-nowrap text-amber-200"
+          >
+            Sincronizar Agora
+          </button>
+        </div>
+      )}
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 shrink-0" />
