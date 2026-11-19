@@ -11,14 +11,18 @@ import {
 interface ObservacoesBiossegurancaFieldProps {
   value: string;
   onChange: (nextValue: string) => void;
-  laboratorioSugestao?: 'anatomia' | 'histologia' | 'integrado' | null;
+  laboratorioSugestao?: 'anatomia' | 'histologia' | 'integrado' | string | null;
+  tipoAula?: 'teorica' | 'pratica' | 'atividade' | string | null;
 }
 
 export const ObservacoesBiossegurancaField: React.FC<ObservacoesBiossegurancaFieldProps> = ({
   value,
   onChange,
   laboratorioSugestao,
+  tipoAula,
 }) => {
+  const isTeorica = tipoAula === 'teorica' && (!laboratorioSugestao || laboratorioSugestao === 'nenhum');
+
   const renderChipButton = (texto: string, destaque: 'anatomia' | 'histologia') => {
     const ativo = isBiossegurancaChipSelected(value, texto);
     const activeStyles =
@@ -61,32 +65,51 @@ export const ObservacoesBiossegurancaField: React.FC<ObservacoesBiossegurancaFie
           <span>Observações e Normas de Biossegurança</span>
         </label>
         <span className="text-[11px] text-[#8CA0BD]">
-          Aviso fixo incluso no comprovante e PDF
+          {isTeorica
+            ? 'Dispensado em sala normal • Ativo em aulas de laboratório'
+            : 'Aviso fixo incluso no comprovante e PDF'}
         </span>
       </div>
 
-      {/* 1. AVISO FIXO DE BIOSSEGURANÇA (GERAL) */}
-      <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 space-y-2.5 select-none">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider">
-            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
-            <span>Normas Gerais Obrigatórias (Fixo • Não Editável)</span>
+      {/* 1. AVISO DE BIOSSEGURANÇA (GERAL / LABORATÓRIO) */}
+      {isTeorica ? (
+        <div className="bg-sky-500/10 border border-sky-500/25 rounded-2xl p-4 space-y-2 select-none">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-300 uppercase tracking-wider">
+              <ShieldAlert className="w-4 h-4 shrink-0 text-sky-400" />
+              <span>Normas de Laboratório (Dispensadas em Aula Teórica)</span>
+            </div>
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-200 border border-sky-500/30">
+              Sala de Aula Normal
+            </span>
           </div>
-          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-500/30">
-            Obrigatório
-          </span>
+          <p className="text-xs text-[#CBD5E1] leading-relaxed">
+            Como esta é uma aula teórica realizada em sala de aula convencional, o aviso de biossegurança de laboratório (jaleco obrigatório, formol e peças anatômicas) é <strong>dispensado</strong> e não aparecerá no comprovante do aluno.
+          </p>
         </div>
-        <ul className="space-y-1.5 text-xs text-[#E6EDF7] leading-relaxed">
-          {NORMAS_BIOSSEGURANCA_GERAIS.map((norma) => (
-            <li key={norma.titulo} className="flex items-start gap-2">
-              <span className="text-amber-400 font-bold mt-0.5">•</span>
-              <span>
-                <strong className="text-amber-200">{norma.titulo}:</strong> {norma.texto}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      ) : (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 space-y-2.5 select-none">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider">
+              <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
+              <span>Normas Gerais Obrigatórias (Laboratório)</span>
+            </div>
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-500/30">
+              Obrigatório no Laboratório
+            </span>
+          </div>
+          <ul className="space-y-1.5 text-xs text-[#E6EDF7] leading-relaxed">
+            {NORMAS_BIOSSEGURANCA_GERAIS.map((norma) => (
+              <li key={norma.titulo} className="flex items-start gap-2">
+                <span className="text-amber-400 font-bold mt-0.5">•</span>
+                <span>
+                  <strong className="text-amber-200">{norma.titulo}:</strong> {norma.texto}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* 2. OPÇÕES RÁPIDAS POR AMBIENTE (ANATOMIA E HISTOLOGIA) */}
       <div className="bg-[var(--color-bg-header)] border border-white/10 rounded-2xl p-4 space-y-4">

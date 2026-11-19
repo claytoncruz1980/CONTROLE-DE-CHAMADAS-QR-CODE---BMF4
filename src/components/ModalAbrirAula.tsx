@@ -625,6 +625,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 value={observacoes}
                 onChange={setObservacoes}
                 laboratorioSugestao={laboratorio}
+                tipoAula={tipoAula}
               />
 
               {/* QR Interval */}

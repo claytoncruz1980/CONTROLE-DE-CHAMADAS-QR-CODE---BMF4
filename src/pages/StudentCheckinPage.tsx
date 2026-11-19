@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import { QrScanner } from '../components/QrScanner';
 import { playDenialSound, playPositiveSound } from '../lib/sound';
-import { NORMAS_BIOSSEGURANCA_GERAIS, formatarLaboratorioLabel } from '../lib/biosseguranca';
+import {
+  NORMAS_BIOSSEGURANCA_GERAIS,
+  formatarLaboratorioLabel,
+  isBiossegurancaRequerida,
+} from '../lib/biosseguranca';
 
 interface StudentCheckinPageProps {
   /** Sem token = modo "digitar código da aula + senha" */
@@ -29,6 +33,7 @@ interface ComprovantePresenca {
   disciplinaNome?: string | null;
   turmaNome?: string | null;
   dataAula?: string | null;
+  tipoAula?: string | null;
   horario?: string | null;
   laboratorio?: string | null;
   observacoes?: string | null;
@@ -45,6 +50,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [comprovante, setComprovante] = useState<ComprovantePresenca | null>(null);
+  const [abaFechada, setAbaFechada] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState<string>('');
   const [, setDispositivoVinculado] = useState(false);
@@ -115,6 +121,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
       setDispositivoVinculado(true);
       playPositiveSound();
       setSuccessMsg('Presença registrada com sucesso!');
+      setAbaFechada(false);
       setComprovante({
         nome: nomeExibido,
         ra: data.ra || raLimpo,
@@ -122,6 +129,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
         disciplinaNome: data.disciplina_nome || null,
         turmaNome: data.turma_nome || null,
         dataAula: data.data_aula || null,
+        tipoAula: data.tipo_aula || null,
         horario:
           data.horario ||
           new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -190,19 +198,66 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
   };
 
+  const handleFecharConfirmacao = () => {
+    try {
+      window.close();
+    } catch (e) {
+      // browser may block window.close
+    }
+    setAbaFechada(true);
+  };
+
   const observacoesLinhas = (comprovante?.observacoes || '')
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
 
+  const requerBiosseguranca = isBiossegurancaRequerida(
+    comprovante?.tipoAula,
+    comprovante?.laboratorio,
+    comprovante?.observacoes
+  );
+
   return (
     <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex flex-col justify-between p-4 sm:p-6 print:bg-white print:text-black print:p-0">
       <div className="flex-1 flex items-center justify-center py-4">
         <div className="max-w-lg w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6 relative print:bg-white print:text-black print:border-black/20 print:shadow-none">
-          {successMsg ? (
-            <div className="space-y-5 py-2 text-left">
+          {abaFechada ? (
+            <div className="space-y-5 py-6 text-center animate-in fade-in">
+              <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                <CheckCircle className="w-9 h-9" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-2xl font-bold text-white">Presença Confirmada!</h2>
+                <p className="text-xs text-[#8CA0BD] max-w-sm mx-auto leading-relaxed">
+                  Seu registro de presença foi gravado com sucesso. Você já pode fechar esta aba ou janela do seu navegador com segurança.
+                </p>
+              </div>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAbaFechada(false)}
+                  className="text-xs text-[var(--color-primary)] hover:underline font-semibold"
+                >
+                  Exibir comprovante novamente
+                </button>
+              </div>
+            </div>
+          ) : successMsg ? (
+            <div className="space-y-5 py-2 text-left relative">
+              {/* Botão X discreto para fechar a aba/confirmação */}
+              <button
+                type="button"
+                onClick={handleFecharConfirmacao}
+                className="absolute -top-1 -right-1 sm:top-0 sm:right-0 p-2 rounded-full bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-white hover:bg-white/10 transition-colors print:hidden z-20"
+                title="Fechar confirmação"
+                aria-label="Fechar confirmação"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
               {/* Cabeçalho de Confirmação */}
-              <div className="text-center space-y-2.5">
+              <div className="text-center space-y-2.5 pr-8 sm:pr-0">
                 <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-inner print:border print:border-emerald-600 print:text-emerald-700">
                   <CheckCircle className="w-9 h-9" />
                 </div>
@@ -243,7 +298,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
                   </div>
                 )}
 
-                <div className="flex items-center flex-wrap gap-3 pt-1 text-[11px] text-[#8CA0BD] print:text-gray-700">
+                <div className="flex items-center flex-wrap gap-2.5 pt-1 text-[11px] text-[#8CA0BD] print:text-gray-700">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-[var(--color-primary)] print:text-black" />
                     {formatarDataBr(comprovante?.dataAula)}
@@ -254,32 +309,38 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
                       {comprovante.horario}
                     </span>
                   )}
-                  {comprovante?.laboratorio && (
+                  {comprovante?.laboratorio ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold print:text-black print:border-black/30">
                       <FlaskConical className="w-3 h-3" />
                       {formatarLaboratorioLabel(comprovante.laboratorio)}
                     </span>
-                  )}
+                  ) : comprovante?.tipoAula === 'teorica' || !requerBiosseguranca ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 font-semibold print:text-black print:border-black/30">
+                      Aula Teórica (Sala Normal)
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
-              {/* Aviso Fixo de Biossegurança (Geral) */}
-              <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-4 space-y-2 print:bg-amber-50 print:border-amber-700/40">
-                <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider print:text-amber-900">
-                  <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400 print:text-amber-800" />
-                  <span>Normas Obrigatórias de Biossegurança</span>
+              {/* Aviso de Biossegurança (Exibido obrigatoriamente para Laboratório/Prática; dispensado em sala teórica normal) */}
+              {requerBiosseguranca && (
+                <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-4 space-y-2 print:bg-amber-50 print:border-amber-700/40">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider print:text-amber-900">
+                    <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400 print:text-amber-800" />
+                    <span>Normas Obrigatórias de Biossegurança (Laboratório)</span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-[#E6EDF7] leading-relaxed print:text-black">
+                    {NORMAS_BIOSSEGURANCA_GERAIS.map((norma) => (
+                      <li key={norma.titulo} className="flex items-start gap-2">
+                        <span className="text-amber-400 font-bold mt-0.5 print:text-amber-800">•</span>
+                        <span>
+                          <strong className="text-amber-200 print:text-black">{norma.titulo}:</strong> {norma.texto}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="space-y-1.5 text-xs text-[#E6EDF7] leading-relaxed print:text-black">
-                  {NORMAS_BIOSSEGURANCA_GERAIS.map((norma) => (
-                    <li key={norma.titulo} className="flex items-start gap-2">
-                      <span className="text-amber-400 font-bold mt-0.5 print:text-amber-800">•</span>
-                      <span>
-                        <strong className="text-amber-200 print:text-black">{norma.titulo}:</strong> {norma.texto}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              )}
 
               {/* Observações Específicas da Aula (selecionadas/digitadas pelo docente) */}
               {observacoesLinhas.length > 0 && (
@@ -298,7 +359,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 pt-1 print:hidden">
+              <div className="flex items-center justify-between gap-3 pt-1 print:hidden flex-wrap">
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -307,9 +368,13 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
                   <Printer className="w-4 h-4 text-[var(--color-primary)]" />
                   <span>Salvar / Imprimir Comprovante</span>
                 </button>
-                <span className="text-[11px] text-[#8CA0BD] text-right">
-                  Você já pode fechar esta aba.
-                </span>
+                <button
+                  type="button"
+                  onClick={handleFecharConfirmacao}
+                  className="py-2 px-3 text-[11px] text-[#8CA0BD] hover:text-white underline transition-colors"
+                >
+                  Fechar janela
+                </button>
               </div>
             </div>
           ) : showScanner ? (

@@ -765,6 +765,7 @@ begin
     'turma_nome', v_turma_nome,
     'disciplina_nome', v_disciplina_nome,
     'data_aula', v_chamada.data_aula,
+    'tipo_aula', v_chamada.tipo_aula,
     'laboratorio', v_chamada.laboratorio,
     'observacoes', v_chamada.observacoes,
     'horario', to_char(now() at time zone 'America/Sao_Paulo', 'HH24:MI')

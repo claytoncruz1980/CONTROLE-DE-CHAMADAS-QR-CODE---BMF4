@@ -67,9 +67,36 @@ export function toggleBiossegurancaChip(observacoes: string, chipTexto: string):
 }
 
 export function formatarLaboratorioLabel(lab?: string | null): string {
-  if (!lab) return '';
+  if (!lab || lab === 'nenhum') return '';
   if (lab === 'anatomia') return 'Laboratório de Anatomia';
   if (lab === 'histologia') return 'Laboratório de Histologia';
   if (lab === 'integrado') return 'Laboratório Integrado';
   return lab;
+}
+
+export function isBiossegurancaRequerida(
+  tipoAula?: string | null,
+  laboratorio?: string | null,
+  observacoes?: string | null
+): boolean {
+  if (laboratorio && laboratorio !== 'nenhum') return true;
+  if (tipoAula === 'pratica') return true;
+  if (observacoes && /biosseguran|jaleco|formol|cad[aá]ver|l[aâ]mina|microsc[oó]p/i.test(observacoes)) {
+    return true;
+  }
+  if (tipoAula === 'teorica') return false;
+  return Boolean(laboratorio && laboratorio !== 'nenhum');
+}
+
+export function formatarTipoAulaLabel(tipoAula?: string | null, laboratorio?: string | null): string {
+  if (tipoAula === 'teorica') {
+    return 'Aula Teórica (Sala de Aula Normal)';
+  }
+  if (tipoAula === 'pratica') {
+    return laboratorio ? `Aula Prática (${formatarLaboratorioLabel(laboratorio)})` : 'Aula Prática (Laboratório)';
+  }
+  if (tipoAula === 'atividade') {
+    return 'Atividade Acadêmica';
+  }
+  return tipoAula || 'Aula Regular';
 }

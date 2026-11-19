@@ -38,6 +38,7 @@ import {
   NORMAS_BIOSSEGURANCA_GERAIS,
   NORMAS_BIOSSEGURANCA_TEXTO_COMPLETO,
   formatarLaboratorioLabel,
+  isBiossegurancaRequerida,
 } from '../lib/biosseguranca';
 
 interface RelatoriosPageProps {
@@ -410,7 +411,13 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     };
   };
 
-  const adicionarBlocoBiossegurancaPdf = (doc: jsPDF, startY: number, observacoes?: string | null): number => {
+  const adicionarBlocoBiossegurancaPdf = (
+    doc: jsPDF,
+    startY: number,
+    observacoes?: string | null,
+    tipoAula?: string | null,
+    laboratorio?: string | null
+  ): number => {
     const pageWidth = doc.internal.pageSize.getWidth();
     const maxWidth = pageWidth - 28;
     let y = startY;
@@ -447,6 +454,14 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       y += boxHeight + 5;
     }
 
+    // Em aula teórica de sala normal, o aviso de biossegurança de laboratório é dispensado
+    const requerNormas = isBiossegurancaRequerida(tipoAula, laboratorio, observacoes);
+    if (!requerNormas) {
+      doc.setTextColor(0, 0, 0);
+      doc.setFont('helvetica', 'normal');
+      return y;
+    }
+
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
     const normaBlocos = NORMAS_BIOSSEGURANCA_GERAIS.map((n) =>
@@ -464,7 +479,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(146, 64, 14);
-    doc.text('Normas Obrigatórias de Biossegurança (Anatomia e Histologia)', 18, y + 6.5);
+    doc.text('Normas Obrigatórias de Biossegurança (Laboratório)', 18, y + 6.5);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
@@ -549,7 +564,9 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         'Tema / Título': c.titulo || '',
         'Tipo de Aula': c.tipo_aula || '',
         'Observações da Aula': c.observacoes?.trim() || '',
-        'Normas Gerais Obrigatórias': normasGeraisResumo,
+        'Normas Gerais Obrigatórias': isBiossegurancaRequerida(c.tipo_aula, c.laboratorio, c.observacoes)
+          ? normasGeraisResumo
+          : 'Dispensado (Sala de Aula Normal)',
         'Total Alunos': stats.totalAlunos,
         Presentes: stats.presentesCount,
         Faltas: stats.faltasCount,
@@ -696,7 +713,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     });
 
     const finalY = (doc as any).lastAutoTable?.finalY ?? y + 20;
-    adicionarBlocoBiossegurancaPdf(doc, finalY + 8, c.observacoes);
+    adicionarBlocoBiossegurancaPdf(doc, finalY + 8, c.observacoes, c.tipo_aula, c.laboratorio);
 
     return {
       doc,
@@ -722,10 +739,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       { Campo: 'Laboratório', Valor: formatarLaboratorioLabel(c.laboratorio) || 'Não especificado' },
       { Campo: 'Tema / Atividade', Valor: c.titulo || '' },
       { Campo: 'Observações da Aula', Valor: c.observacoes?.trim() || 'Nenhuma observação adicional' },
-      ...NORMAS_BIOSSEGURANCA_GERAIS.map(n => ({
-        Campo: `Norma Obrigatória (${n.titulo})`,
-        Valor: n.texto,
-      })),
+      ...(isBiossegurancaRequerida(c.tipo_aula, c.laboratorio, c.observacoes)
+        ? NORMAS_BIOSSEGURANCA_GERAIS.map(n => ({
+            Campo: `Norma Obrigatória (${n.titulo})`,
+            Valor: n.texto,
+          }))
+        : [{ Campo: 'Normas de Biossegurança', Valor: 'Dispensado em sala de aula normal (Aula Teórica)' }]),
     ]);
     const ws = XLSX.utils.json_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
@@ -763,11 +782,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         : `• ${l.nome} (${l.ra}): ${abrev(l.s1)}`
     );
 
+    const requerNormas = isBiossegurancaRequerida(c.tipo_aula, c.laboratorio, c.observacoes);
     const textoCompleto = [
       ...cabecalho,
-      '',
-      'Normas Obrigatórias de Biossegurança:',
-      NORMAS_BIOSSEGURANCA_TEXTO_COMPLETO,
+      ...(requerNormas
+        ? ['', 'Normas Obrigatórias de Biossegurança (Laboratório):', NORMAS_BIOSSEGURANCA_TEXTO_COMPLETO]
+        : []),
       '',
       'Lista de Alunos:',
       ...listaTexto,
@@ -1909,6 +1929,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                             value={obsDraft}
                             onChange={setObsDraft}
                             laboratorioSugestao={chamadaDetalhes.laboratorio}
+                            tipoAula={chamadaDetalhes.tipo_aula}
                           />
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -1949,13 +1970,27 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-2.5">
-                          <ul className="space-y-1 text-xs text-[#CBD5E1] bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
-                            {NORMAS_BIOSSEGURANCA_GERAIS.map(norma => (
-                              <li key={norma.titulo}>
-                                <strong className="text-amber-200">{norma.titulo}:</strong> {norma.texto}
+                          {isBiossegurancaRequerida(chamadaDetalhes.tipo_aula, chamadaDetalhes.laboratorio, chamadaDetalhes.observacoes) ? (
+                            <ul className="space-y-1 text-xs text-[#CBD5E1] bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+                              <li className="font-bold text-amber-300 text-[11px] uppercase tracking-wider mb-1">
+                                Normas Gerais Obrigatórias (Laboratório)
                               </li>
-                            ))}
-                          </ul>
+                              {NORMAS_BIOSSEGURANCA_GERAIS.map(norma => (
+                                <li key={norma.titulo}>
+                                  <strong className="text-amber-200">{norma.titulo}:</strong> {norma.texto}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <div className="text-xs text-[#CBD5E1] bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 space-y-1">
+                              <span className="font-bold text-sky-300 text-[11px] uppercase tracking-wider block">
+                                Sala de Aula Normal (Aula Teórica)
+                              </span>
+                              <p>
+                                O aviso de biossegurança de laboratório (jaleco obrigatório, formol e peças anatômicas) é <strong>dispensado</strong> para os alunos nesta aula teórica.
+                              </p>
+                            </div>
+                          )}
                           {chamadaDetalhes.observacoes?.trim() ? (
                             <div className="text-xs text-white bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-3 space-y-1">
                               <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
@@ -1967,7 +2002,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                             </div>
                           ) : (
                             <p className="text-[11px] text-[#8CA0BD] italic">
-                              Nenhuma observação adicional registrada para esta aula. Clique em &quot;Editar Observações&quot; para adicionar orientações de Anatomia ou Histologia.
+                              Nenhuma observação adicional registrada para esta aula. Clique em &quot;Editar Observações&quot; para adicionar orientações personalizadas.
                             </p>
                           )}
                         </div>

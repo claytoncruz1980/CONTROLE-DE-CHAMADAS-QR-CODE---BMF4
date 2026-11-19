@@ -9,7 +9,7 @@ import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
 import { EmailShareModal } from '../components/EmailShareModal';
 import { ObservacoesBiossegurancaField } from '../components/ObservacoesBiossegurancaField';
-import { formatarLaboratorioLabel } from '../lib/biosseguranca';
+import { formatarLaboratorioLabel, isBiossegurancaRequerida } from '../lib/biosseguranca';
 import { playCloseCallSound, playDeleteSound, playDenialSound, playOpenCallSound, playPositiveSound } from '../lib/sound';
 
 interface ChamadaPageProps {
@@ -563,7 +563,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       </button>
                     </div>
                     <p className="text-[11px] text-[#8CA0BD] leading-relaxed">
-                      Normas gerais obrigatórias ativas no comprovante do aluno e nos relatórios PDF (jaleco, cabelos presos, proibição de fotos).
+                      {!isBiossegurancaRequerida(activeChamada.tipo_aula, activeChamada.laboratorio, activeObservacoes)
+                        ? 'Aula Teórica em sala normal: aviso de biossegurança de laboratório dispensado no comprovante do aluno.'
+                        : 'Normas gerais de laboratório ativas no comprovante do aluno e nos relatórios PDF.'}
                     </p>
                     {activeObservacoes ? (
                       <div className="pt-1.5 border-t border-white/10 text-xs text-[#E6EDF7] whitespace-pre-line leading-relaxed">
@@ -853,6 +855,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 value={obsDraft}
                 onChange={setObsDraft}
                 laboratorioSugestao={activeChamada.laboratorio}
+                tipoAula={activeChamada.tipo_aula}
               />
             </div>
 
