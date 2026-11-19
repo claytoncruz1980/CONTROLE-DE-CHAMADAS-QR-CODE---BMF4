@@ -1,12 +1,37 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { Shield, CheckCircle, AlertTriangle, User, X, Smartphone, RefreshCw, Camera } from 'lucide-react';
+import {
+  Shield,
+  ShieldAlert,
+  CheckCircle,
+  AlertTriangle,
+  X,
+  Camera,
+  ClipboardList,
+  Printer,
+  FlaskConical,
+  Calendar,
+  Clock,
+} from 'lucide-react';
 import { QrScanner } from '../components/QrScanner';
 import { playDenialSound, playPositiveSound } from '../lib/sound';
+import { NORMAS_BIOSSEGURANCA_GERAIS, formatarLaboratorioLabel } from '../lib/biosseguranca';
 
 interface StudentCheckinPageProps {
   /** Sem token = modo "digitar código da aula + senha" */
   token?: string;
+}
+
+interface ComprovantePresenca {
+  nome: string;
+  ra: string;
+  chamadaTitulo?: string | null;
+  disciplinaNome?: string | null;
+  turmaNome?: string | null;
+  dataAula?: string | null;
+  horario?: string | null;
+  laboratorio?: string | null;
+  observacoes?: string | null;
 }
 
 export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: propToken }) => {
@@ -19,14 +44,14 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
   const modoCodigo = !token;
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [comprovante, setComprovante] = useState<ComprovantePresenca | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState<string>('');
-  const [dispositivoVinculado, setDispositivoVinculado] = useState(false);
+  const [, setDispositivoVinculado] = useState(false);
   const [alunaOutraTurma, setAlunaOutraTurma] = useState<{ ra: string; nome?: string; mensagem?: string } | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const autoExecutadoRef = useRef(false);
 
-  // Success message now requires manual close, handled by explicit button
   const executarCheckin = useCallback(async (raParaEnviar: string, tokenParaEnviar?: string) => {
     const raLimpo = (raParaEnviar || '').trim();
     if (!raLimpo) {
@@ -45,6 +70,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
       setLoading(true);
       setErrorMsg(null);
       setSuccessMsg(null);
+      setComprovante(null);
       setAlunaOutraTurma(null);
 
       const dId = localStorage.getItem('bmf4_device_id') || deviceId;
@@ -81,13 +107,27 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
       }
 
       localStorage.setItem('bmf4_aluno_ra', raLimpo);
-      if (data.nome_aluno) {
-        localStorage.setItem('bmf4_aluno_nome', data.nome_aluno);
-        setNomeAluno(data.nome_aluno);
+      const nomeExibido = data.nome || data.nome_aluno || '';
+      if (nomeExibido) {
+        localStorage.setItem('bmf4_aluno_nome', data.nome_aluno || nomeExibido);
+        setNomeAluno(nomeExibido);
       }
       setDispositivoVinculado(true);
       playPositiveSound();
-      setSuccessMsg(`Presença registrada com sucesso!`);
+      setSuccessMsg('Presença registrada com sucesso!');
+      setComprovante({
+        nome: nomeExibido,
+        ra: data.ra || raLimpo,
+        chamadaTitulo: data.chamada_titulo || null,
+        disciplinaNome: data.disciplina_nome || null,
+        turmaNome: data.turma_nome || null,
+        dataAula: data.data_aula || null,
+        horario:
+          data.horario ||
+          new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        laboratorio: data.laboratorio || null,
+        observacoes: data.observacoes || null,
+      });
     } catch (err: any) {
       playDenialSound();
       setErrorMsg(err.message || 'Erro ao registrar presença.');
@@ -105,7 +145,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
         setToken(t);
         const savedRa = localStorage.getItem('bmf4_aluno_ra');
         if (savedRa) {
-            executarCheckin(savedRa, t);
+          executarCheckin(savedRa, t);
         }
       } else {
         playDenialSound();
@@ -144,21 +184,132 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
     executarCheckin(ra);
   };
 
+  const formatarDataBr = (iso?: string | null) => {
+    if (!iso) return new Date().toLocaleDateString('pt-BR');
+    const parts = iso.split('-');
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
+  };
+
+  const observacoesLinhas = (comprovante?.observacoes || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
   return (
-    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex flex-col justify-between p-6">
+    <div className="min-h-screen bg-[var(--color-bg-app)] text-[#E6EDF7] flex flex-col justify-between p-4 sm:p-6 print:bg-white print:text-black print:p-0">
       <div className="flex-1 flex items-center justify-center py-4">
-        <div className="max-w-md w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-8 shadow-2xl text-center space-y-6 relative">
+        <div className="max-w-lg w-full bg-[var(--color-surface)] border border-[var(--color-primary)]/30 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6 relative print:bg-white print:text-black print:border-black/20 print:shadow-none">
           {successMsg ? (
-            <div className="space-y-4 py-4">
-              <div className="w-20 h-20 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-inner">
-                <CheckCircle className="w-10 h-10 animate-bounce" />
+            <div className="space-y-5 py-2 text-left">
+              {/* Cabeçalho de Confirmação */}
+              <div className="text-center space-y-2.5">
+                <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-inner print:border print:border-emerald-600 print:text-emerald-700">
+                  <CheckCircle className="w-9 h-9" />
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold uppercase tracking-wider print:text-emerald-800 print:border-emerald-700">
+                  Comprovante de Presença
+                </div>
+                <h2 className="text-2xl font-black text-white print:text-black">Presença Registrada!</h2>
+                <p className="text-emerald-300 text-xs font-medium print:text-emerald-800">{successMsg}</p>
               </div>
-              <div className="space-y-2">
-                <h2 className="text-2xl font-black text-white">Presença Registrada!</h2>
-                {nomeAluno && <div className="text-lg font-bold text-emerald-400">{nomeAluno}</div>}
-                {ra && <div className="text-xs font-mono text-[#8CA0BD]">RA: {ra}</div>}
-                <p className="text-emerald-300 text-sm font-medium pt-1">{successMsg}</p>
-                <p className="text-xs text-[#8CA0BD] pt-4">Tudo certo! Você já pode fechar esta aba ou janela.</p>
+
+              {/* Dados do Aluno e da Aula */}
+              <div className="bg-[var(--color-bg-header)] border border-white/10 rounded-2xl p-4 space-y-2.5 text-xs print:bg-slate-50 print:border-black/20">
+                <div className="flex items-center justify-between gap-2 flex-wrap border-b border-white/10 pb-2.5 print:border-black/15">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-[#8CA0BD] print:text-gray-600">Estudante</div>
+                    <div className="text-sm font-bold text-white print:text-black">
+                      {comprovante?.nome || nomeAluno || 'Aluno'}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase tracking-wider text-[#8CA0BD] print:text-gray-600">RA</div>
+                    <div className="font-mono font-bold text-emerald-400 print:text-black">{comprovante?.ra || ra}</div>
+                  </div>
+                </div>
+
+                {(comprovante?.disciplinaNome || comprovante?.turmaNome || comprovante?.chamadaTitulo) && (
+                  <div className="space-y-1">
+                    {(comprovante.turmaNome || comprovante.disciplinaNome) && (
+                      <div className="text-[#E6EDF7] print:text-black font-semibold">
+                        {[comprovante.turmaNome, comprovante.disciplinaNome].filter(Boolean).join(' • ')}
+                      </div>
+                    )}
+                    {comprovante.chamadaTitulo && (
+                      <div className="text-[#8CA0BD] print:text-gray-700">
+                        Tema: <span className="text-white print:text-black font-medium">{comprovante.chamadaTitulo}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center flex-wrap gap-3 pt-1 text-[11px] text-[#8CA0BD] print:text-gray-700">
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-[var(--color-primary)] print:text-black" />
+                    {formatarDataBr(comprovante?.dataAula)}
+                  </span>
+                  {comprovante?.horario && (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[var(--color-primary)] print:text-black" />
+                      {comprovante.horario}
+                    </span>
+                  )}
+                  {comprovante?.laboratorio && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold print:text-black print:border-black/30">
+                      <FlaskConical className="w-3 h-3" />
+                      {formatarLaboratorioLabel(comprovante.laboratorio)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Aviso Fixo de Biossegurança (Geral) */}
+              <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-4 space-y-2 print:bg-amber-50 print:border-amber-700/40">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider print:text-amber-900">
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400 print:text-amber-800" />
+                  <span>Normas Obrigatórias de Biossegurança</span>
+                </div>
+                <ul className="space-y-1.5 text-xs text-[#E6EDF7] leading-relaxed print:text-black">
+                  {NORMAS_BIOSSEGURANCA_GERAIS.map((norma) => (
+                    <li key={norma.titulo} className="flex items-start gap-2">
+                      <span className="text-amber-400 font-bold mt-0.5 print:text-amber-800">•</span>
+                      <span>
+                        <strong className="text-amber-200 print:text-black">{norma.titulo}:</strong> {norma.texto}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Observações Específicas da Aula (selecionadas/digitadas pelo docente) */}
+              {observacoesLinhas.length > 0 && (
+                <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-2xl p-4 space-y-2 print:bg-slate-50 print:border-black/25">
+                  <div className="flex items-center gap-2 text-xs font-bold text-cyan-300 uppercase tracking-wider print:text-black">
+                    <ClipboardList className="w-4 h-4 shrink-0 text-cyan-400 print:text-black" />
+                    <span>Observações e Orientações da Aula</span>
+                  </div>
+                  <div className="space-y-1 text-xs text-[#E6EDF7] leading-relaxed print:text-black">
+                    {observacoesLinhas.map((linha, idx) => (
+                      <p key={idx} className="whitespace-pre-wrap">
+                        {linha}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3 pt-1 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                >
+                  <Printer className="w-4 h-4 text-[var(--color-primary)]" />
+                  <span>Salvar / Imprimir Comprovante</span>
+                </button>
+                <span className="text-[11px] text-[#8CA0BD] text-right">
+                  Você já pode fechar esta aba.
+                </span>
               </div>
             </div>
           ) : showScanner ? (
@@ -178,7 +329,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
                 <h1 className="text-2xl font-bold tracking-tight">Medicina Uninove</h1>
                 <p className="text-xs text-[#8CA0BD] mt-1">Registro de presença</p>
               </div>
-              
+
               {alunaOutraTurma && (
                 <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3.5 rounded-xl text-xs space-y-2 text-left">
                   <div className="font-bold flex items-center gap-1.5">
@@ -197,7 +348,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
               )}
 
               {!token && (
-                <button 
+                <button
                   onClick={() => setShowScanner(true)}
                   className="w-full py-3.5 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center gap-2 hover:bg-white/10 transition-colors text-xs font-semibold"
                 >
@@ -224,7 +375,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
       </div>
 
       {/* Footer LGPD notice */}
-      <div className="max-w-md mx-auto w-full text-center text-xs text-[#8CA0BD] pb-2 space-y-1">
+      <div className="max-w-lg mx-auto w-full text-center text-xs text-[#8CA0BD] pb-2 space-y-1 print:hidden">
         <p className="leading-relaxed">
           Os dados (nome, RA, presença e atestados) são usados apenas para controle de frequência da disciplina e acessados somente pelos docentes autorizados.{' '}
           <button
@@ -239,7 +390,7 @@ export const StudentCheckinPage: React.FC<StudentCheckinPageProps> = ({ token: p
 
       {/* Modal Política de Privacidade */}
       {showPrivacyModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4 print:hidden">
           <div className="bg-[#0F1B33] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl text-[#E6EDF7] space-y-4 text-left">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h2 className="text-base font-bold text-white">Política de Privacidade (LGPD)</h2>

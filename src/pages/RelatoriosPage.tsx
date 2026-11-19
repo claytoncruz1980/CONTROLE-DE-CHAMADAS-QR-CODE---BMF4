@@ -24,13 +24,21 @@ import {
   Check,
   ChevronRight,
   Edit3,
-  Share2
+  Share2,
+  ShieldAlert,
+  FlaskConical
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
 import { RelatorioShareModal, RelatorioSharePayload } from '../components/RelatorioShareModal';
+import { ObservacoesBiossegurancaField } from '../components/ObservacoesBiossegurancaField';
+import {
+  NORMAS_BIOSSEGURANCA_GERAIS,
+  NORMAS_BIOSSEGURANCA_TEXTO_COMPLETO,
+  formatarLaboratorioLabel,
+} from '../lib/biosseguranca';
 
 interface RelatoriosPageProps {
   turmas: Turma[];
@@ -76,6 +84,9 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   const [chamadaDetalhes, setChamadaDetalhes] = useState<Chamada | null>(null);
   const [editandoPresencas, setEditandoPresencas] = useState(false);
   const [salvandoCelula, setSalvandoCelula] = useState<string | null>(null);
+  const [editandoObs, setEditandoObs] = useState(false);
+  const [obsDraft, setObsDraft] = useState('');
+  const [salvandoObs, setSalvandoObs] = useState(false);
 
   // Modal de Confirmação de Exclusão
   const [chamadaParaExcluir, setChamadaParaExcluir] = useState<Chamada | null>(null);
@@ -399,6 +410,76 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     };
   };
 
+  const adicionarBlocoBiossegurancaPdf = (doc: jsPDF, startY: number, observacoes?: string | null): number => {
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const maxWidth = pageWidth - 28;
+    let y = startY;
+
+    const ensureSpace = (needed: number) => {
+      if (y + needed > 278) {
+        doc.addPage();
+        y = 18;
+      }
+    };
+
+    const obsLimpa = (observacoes || '').trim();
+    if (obsLimpa) {
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      const obsLinhas = doc.splitTextToSize(obsLimpa, maxWidth - 8);
+      const boxHeight = 11 + obsLinhas.length * 4.2 + 3;
+      ensureSpace(boxHeight + 4);
+
+      doc.setFillColor(240, 249, 255);
+      doc.setDrawColor(14, 165, 233);
+      doc.roundedRect(14, y, maxWidth, boxHeight, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(3, 105, 161);
+      doc.text('Observações e Orientações da Aula', 18, y + 6.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(obsLinhas, 18, y + 12);
+
+      y += boxHeight + 5;
+    }
+
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    const normaBlocos = NORMAS_BIOSSEGURANCA_GERAIS.map((n) =>
+      doc.splitTextToSize(`• ${n.titulo}: ${n.texto}`, maxWidth - 8)
+    );
+    const totalLinhasNormas = normaBlocos.reduce((acc, linhas) => acc + linhas.length, 0);
+    const boxNormasHeight = 11 + totalLinhasNormas * 4 + (normaBlocos.length - 1) * 1.2 + 3;
+
+    ensureSpace(boxNormasHeight + 4);
+
+    doc.setFillColor(255, 251, 235);
+    doc.setDrawColor(217, 119, 6);
+    doc.roundedRect(14, y, maxWidth, boxNormasHeight, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(146, 64, 14);
+    doc.text('Normas Obrigatórias de Biossegurança (Anatomia e Histologia)', 18, y + 6.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(30, 41, 59);
+    let cursorY = y + 12;
+    for (const linhas of normaBlocos) {
+      doc.text(linhas, 18, cursorY);
+      cursorY += linhas.length * 4 + 1.2;
+    }
+
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'normal');
+    return y + boxNormasHeight + 4;
+  };
+
   // Exportar Relatório de Todas as Chamadas Filtradas
   const buildChamadasListaPdf = () => {
     const doc = new jsPDF();
@@ -414,13 +495,19 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       const stats = getChamadaStats(c);
       const horario = formatarHorario(c);
       const statusStr = c.status === 'aberta' ? 'Aberta' : 'Encerrada';
+      const labStr = c.laboratorio ? ` • ${formatarLaboratorioLabel(c.laboratorio)}` : '';
+      const temaStr =
+        c.tipo_aula === 'atividade'
+          ? `Atividade: ${c.titulo}${labStr}`
+          : `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'} - ${c.formato || 'N/A'})${labStr}`;
 
       return [
         c.data_aula ? c.data_aula.split('-').reverse().join('/') : '',
         horario,
         turma,
         disc,
-        c.tipo_aula === 'atividade' ? `Atividade: ${c.titulo}` : `${c.titulo || c.categoria} (${c.tipo_aula || 'N/A'} - ${c.formato || 'N/A'})`,
+        temaStr,
+        c.observacoes?.trim() || 'Normas gerais obrigatórias',
         `${stats.presentesCount}/${stats.totalPeriodos} (${stats.taxaPresenca.toFixed(0)}%)`,
         statusStr,
       ];
@@ -428,11 +515,14 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
     autoTable(doc, {
       startY: 36,
-      head: [['Data', 'Horário', 'Turma', 'Disciplina', 'Tema / Tipo', 'Presenças', 'Status']],
+      head: [['Data', 'Horário', 'Turma', 'Disciplina', 'Tema / Lab.', 'Observações / Biossegurança', 'Presenças', 'Status']],
       body,
-      styles: { fontSize: 8 },
+      styles: { fontSize: 7.5 },
       headStyles: { fillColor: [14, 165, 233] },
     });
+
+    const finalY = (doc as any).lastAutoTable?.finalY ?? 45;
+    adicionarBlocoBiossegurancaPdf(doc, finalY + 8);
 
     return {
       doc,
@@ -441,6 +531,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   };
 
   const buildChamadasListaWorkbook = () => {
+    const normasGeraisResumo = NORMAS_BIOSSEGURANCA_TEXTO_COMPLETO.replace(/\n/g, ' | ');
     const wsData = chamadasFiltradas.map(c => {
       const turma = turmasMap.get(c.turma_id)?.nome || '';
       const disc = discMap.get(c.disciplina_id)?.nome || '';
@@ -453,9 +544,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         Turma: turma,
         Disciplina: disc,
         Docente: prof,
+        Laboratório: formatarLaboratorioLabel(c.laboratorio) || '',
         Categoria: c.categoria,
         'Tema / Título': c.titulo || '',
         'Tipo de Aula': c.tipo_aula || '',
+        'Observações da Aula': c.observacoes?.trim() || '',
+        'Normas Gerais Obrigatórias': normasGeraisResumo,
         'Total Alunos': stats.totalAlunos,
         Presentes: stats.presentesCount,
         Faltas: stats.faltasCount,
@@ -467,8 +561,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     });
 
     const ws = XLSX.utils.json_to_sheet(wsData);
+    const wsNormas = XLSX.utils.json_to_sheet(
+      NORMAS_BIOSSEGURANCA_GERAIS.map(n => ({ Categoria: n.titulo, 'Norma Obrigatória': n.texto }))
+    );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Relatórios de Chamada');
+    XLSX.utils.book_append_sheet(wb, wsNormas, 'Normas Biossegurança');
     return {
       wb,
       filename: `relatorios_chamadas_${new Date().toISOString().slice(0, 10)}.xlsx`,
@@ -561,28 +659,44 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   const buildChamadaIndividualPdf = (c: Chamada) => {
     const doc = new jsPDF();
     const { turma, disc, prof, stats, linhas } = buildChamadaIndividualData(c);
+    const maxWidth = doc.internal.pageSize.getWidth() - 28;
+    let y = 18;
 
     doc.setFontSize(16);
-    doc.text(`Relatório de Chamada - ${turma?.nome || ''}`, 14, 18);
+    doc.text(`Relatório de Chamada - ${turma?.nome || ''}`, 14, y);
+    y += 7;
     doc.setFontSize(10);
-    doc.text(`Data: ${formatarData(c.data_aula)} | Horário: ${formatarHorario(c)}`, 14, 25);
-    doc.text(`Disciplina: ${disc?.nome || ''} | Docente: ${prof?.nome || 'Não informado'}`, 14, 31);
-    if (c.titulo) {
-      doc.text(`Tema / Atividade: ${c.titulo}`, 14, 37);
+    doc.text(`Data: ${formatarData(c.data_aula)} | Horário: ${formatarHorario(c)}`, 14, y);
+    y += 6;
+    doc.text(`Disciplina: ${disc?.nome || ''} | Docente: ${prof?.nome || 'Não informado'}`, 14, y);
+    y += 6;
+    if (c.laboratorio) {
+      doc.text(`Ambiente: ${formatarLaboratorioLabel(c.laboratorio)}`, 14, y);
+      y += 6;
     }
-    doc.text(
+    if (c.titulo) {
+      const temaLinhas = doc.splitTextToSize(`Tema / Atividade: ${c.titulo}`, maxWidth);
+      doc.text(temaLinhas, 14, y);
+      y += temaLinhas.length * 5 + 1;
+    }
+
+    const resumoLinhas = doc.splitTextToSize(
       `Presenças: ${stats.presentesCount}${stats.periodosCount === 2 ? ` (1ª: ${stats.presentes1a}, 2ª: ${stats.presentes2a})` : ''} | Faltas: ${stats.faltasCount}${stats.periodosCount === 2 ? ` (1ª: ${stats.faltas1a}, 2ª: ${stats.faltas2a})` : ''} | Alunos: ${stats.totalAlunos} (${stats.taxaPresenca.toFixed(1)}%)`,
-      14,
-      c.titulo ? 43 : 37
+      maxWidth
     );
+    doc.text(resumoLinhas, 14, y);
+    y += resumoLinhas.length * 5 + 2;
 
     autoTable(doc, {
-      startY: c.titulo ? 49 : 43,
+      startY: y,
       head: [['RA', 'Aluno', '1ª Aula', '2ª Aula', 'Origem']],
       body: linhas.map(l => [l.ra, l.nome, l.s1, l.s2, l.origem]),
       styles: { fontSize: 8 },
       headStyles: { fillColor: [14, 165, 233] },
     });
+
+    const finalY = (doc as any).lastAutoTable?.finalY ?? y + 20;
+    adicionarBlocoBiossegurancaPdf(doc, finalY + 8, c.observacoes);
 
     return {
       doc,
@@ -591,7 +705,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   };
 
   const buildChamadaIndividualWorkbook = (c: Chamada) => {
-    const { turma, linhas } = buildChamadaIndividualData(c);
+    const { turma, disc, prof, linhas } = buildChamadaIndividualData(c);
     const wsData = linhas.map(l => ({
       RA: l.ra,
       Aluno: l.nome,
@@ -599,9 +713,24 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       '2ª Aula': l.s2,
       Origem: l.origem,
     }));
+    const wsInfo = XLSX.utils.json_to_sheet([
+      { Campo: 'Turma', Valor: turma?.nome || '' },
+      { Campo: 'Disciplina', Valor: disc?.nome || '' },
+      { Campo: 'Docente', Valor: prof?.nome || 'Não informado' },
+      { Campo: 'Data', Valor: formatarData(c.data_aula) },
+      { Campo: 'Horário', Valor: formatarHorario(c) },
+      { Campo: 'Laboratório', Valor: formatarLaboratorioLabel(c.laboratorio) || 'Não especificado' },
+      { Campo: 'Tema / Atividade', Valor: c.titulo || '' },
+      { Campo: 'Observações da Aula', Valor: c.observacoes?.trim() || 'Nenhuma observação adicional' },
+      ...NORMAS_BIOSSEGURANCA_GERAIS.map(n => ({
+        Campo: `Norma Obrigatória (${n.titulo})`,
+        Valor: n.texto,
+      })),
+    ]);
     const ws = XLSX.utils.json_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Chamada');
+    XLSX.utils.book_append_sheet(wb, wsInfo, 'Biossegurança e Info');
     return {
       wb,
       filename: `chamada_${turma?.nome || 'turma'}_${c.data_aula}.xlsx`,
@@ -621,9 +750,11 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const cabecalho = [
       `Relatório de Chamada - ${turma?.nome || 'Turma'}`,
       `Disciplina: ${disc?.nome || 'Disciplina'}${c.titulo ? ` | Tema: ${c.titulo}` : ''}`,
+      ...(c.laboratorio ? [`Ambiente: ${formatarLaboratorioLabel(c.laboratorio)}`] : []),
       `Data: ${formatarData(c.data_aula)} | Horário: ${formatarHorario(c)}`,
       `Docente: ${prof?.nome || 'Não informado'}`,
       `Presentes: ${stats.presentesCount}${stats.periodosCount === 2 ? ` (1ª: ${stats.presentes1a}, 2ª: ${stats.presentes2a})` : ''} | Faltas: ${stats.faltasCount} | Frequência: ${stats.taxaPresenca.toFixed(1)}% (${stats.totalAlunos} alunos)`,
+      ...(c.observacoes?.trim() ? ['', `Observações da Aula:\n${c.observacoes.trim()}`] : []),
     ];
 
     const listaTexto = linhas.map(l =>
@@ -632,7 +763,15 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         : `• ${l.nome} (${l.ra}): ${abrev(l.s1)}`
     );
 
-    const textoCompleto = [...cabecalho, '', 'Lista de Alunos:', ...listaTexto].join('\n');
+    const textoCompleto = [
+      ...cabecalho,
+      '',
+      'Normas Obrigatórias de Biossegurança:',
+      NORMAS_BIOSSEGURANCA_TEXTO_COMPLETO,
+      '',
+      'Lista de Alunos:',
+      ...listaTexto,
+    ].join('\n');
 
     const textoCurtoLista =
       faltosos.length > 0 && linhas.length > 20
@@ -733,6 +872,8 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
         `${s.frequencia.toFixed(1)}%`
       ]),
     });
+    const finalY = (doc as any).lastAutoTable?.finalY ?? 40;
+    adicionarBlocoBiossegurancaPdf(doc, finalY + 8);
     return {
       doc,
       filename: `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.pdf`,
@@ -748,8 +889,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       'Frequência (%)': Number(s.frequencia.toFixed(1)),
     }));
     const ws = XLSX.utils.json_to_sheet(wsData);
+    const wsNormas = XLSX.utils.json_to_sheet(
+      NORMAS_BIOSSEGURANCA_GERAIS.map(n => ({ Categoria: n.titulo, 'Norma Obrigatória': n.texto }))
+    );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Frequência');
+    XLSX.utils.book_append_sheet(wb, wsNormas, 'Normas Biossegurança');
     return {
       wb,
       filename: `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.xlsx`,
@@ -1290,6 +1435,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                               Código da Aula: <strong className="text-amber-300">{c.codigo}</strong>
                             </p>
                           )}
+                          {c.observacoes?.trim() && (
+                            <div className="mt-2 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2 text-[11px] text-[#E6EDF7] flex items-start gap-2">
+                              <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                              <span className="line-clamp-2 whitespace-pre-line">{c.observacoes.trim()}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1344,6 +1495,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                         <button
                           onClick={() => {
                             setEditandoPresencas(false);
+                            setEditandoObs(false);
                             setChamadaDetalhes(c);
                           }}
                           className="flex-1 py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-white font-medium text-xs hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5"
@@ -1621,6 +1773,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                   }`}>
                     {chamadaDetalhes.status === 'aberta' ? 'Aberta' : 'Encerrada'}
                   </span>
+                  {chamadaDetalhes.laboratorio && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                      <FlaskConical className="w-3 h-3" />
+                      {formatarLaboratorioLabel(chamadaDetalhes.laboratorio)}
+                    </span>
+                  )}
                 </div>
                 <h2 className="text-lg font-bold text-white">
                   {chamadaDetalhes.titulo || 'Relatório Detalhado da Chamada'}
@@ -1663,6 +1821,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 <button
                   onClick={() => {
                     setEditandoPresencas(false);
+                    setEditandoObs(false);
                     setChamadaDetalhes(null);
                   }}
                   className="p-2 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-white transition-colors"
@@ -1720,6 +1879,99 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                           </span>
                         )}
                       </div>
+                    </div>
+
+                    {/* Observações e Normas de Biossegurança da Chamada */}
+                    <div className="bg-[var(--color-bg-header)] border border-amber-500/25 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider">
+                          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span>Observações e Normas de Biossegurança</span>
+                        </div>
+                        {!editandoObs && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setObsDraft(chamadaDetalhes.observacoes || '');
+                              setEditandoObs(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                            <span>Editar Observações</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {editandoObs ? (
+                        <div className="space-y-3">
+                          <ObservacoesBiossegurancaField
+                            value={obsDraft}
+                            onChange={setObsDraft}
+                            laboratorioSugestao={chamadaDetalhes.laboratorio}
+                          />
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={salvandoObs}
+                              onClick={() => setEditandoObs(false)}
+                              className="py-2 px-4 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-white hover:bg-white/10"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={salvandoObs}
+                              onClick={async () => {
+                                try {
+                                  setSalvandoObs(true);
+                                  setMensagemErro(null);
+                                  const novoValor = obsDraft.trim() || null;
+                                  await dbOps.atualizarChamada(chamadaDetalhes.id, { observacoes: novoValor });
+                                  setChamadaDetalhes(prev => prev ? { ...prev, observacoes: novoValor } : prev);
+                                  setEditandoObs(false);
+                                  playPositiveSound();
+                                  setMensagemSucesso('Observações e normas de biossegurança atualizadas!');
+                                  setTimeout(() => setMensagemSucesso(null), 3500);
+                                  await onPresencasChange?.();
+                                } catch (err: any) {
+                                  playDenialSound();
+                                  setMensagemErro(err.message || 'Erro ao atualizar observações da chamada.');
+                                } finally {
+                                  setSalvandoObs(false);
+                                }
+                              }}
+                              className="py-2 px-4 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2)] text-[var(--color-bg-app)] text-xs font-bold shadow hover:opacity-95 disabled:opacity-50"
+                            >
+                              {salvandoObs ? 'Salvando...' : 'Salvar Observações'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <ul className="space-y-1 text-xs text-[#CBD5E1] bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+                            {NORMAS_BIOSSEGURANCA_GERAIS.map(norma => (
+                              <li key={norma.titulo}>
+                                <strong className="text-amber-200">{norma.titulo}:</strong> {norma.texto}
+                              </li>
+                            ))}
+                          </ul>
+                          {chamadaDetalhes.observacoes?.trim() ? (
+                            <div className="text-xs text-white bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-3 space-y-1">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                                Observações Adicionais da Aula
+                              </div>
+                              <p className="whitespace-pre-line leading-relaxed text-[#E6EDF7]">
+                                {chamadaDetalhes.observacoes.trim()}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-[#8CA0BD] italic">
+                              Nenhuma observação adicional registrada para esta aula. Clique em &quot;Editar Observações&quot; para adicionar orientações de Anatomia ou Histologia.
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {editandoPresencas && (
@@ -1909,6 +2161,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 type="button"
                 onClick={() => {
                   setEditandoPresencas(false);
+                  setEditandoObs(false);
                   setChamadaDetalhes(null);
                 }}
                 className="py-2 px-5 rounded-xl bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors ml-auto"

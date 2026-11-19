@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Turma, Disciplina, Professor, Chamada, Aluno, Presenca, Atividade, Atestado } from '../types/db';
 import { dbOps } from '../data/repository';
-import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search, Mail } from 'lucide-react';
+import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search, Mail, ShieldAlert, Edit3 } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { LerRaPanel } from '../components/LerRaPanel';
 import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
 import { EmailShareModal } from '../components/EmailShareModal';
+import { ObservacoesBiossegurancaField } from '../components/ObservacoesBiossegurancaField';
+import { formatarLaboratorioLabel } from '../lib/biosseguranca';
 import { playCloseCallSound, playDeleteSound, playDenialSound, playOpenCallSound, playPositiveSound } from '../lib/sound';
 
 interface ChamadaPageProps {
@@ -54,6 +56,10 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [permitirCorrecao, setPermitirCorrecao] = useState(false);
   const [offlinePendingCount, setOfflinePendingCount] = useState(0);
+  const [showObsModal, setShowObsModal] = useState(false);
+  const [obsDraft, setObsDraft] = useState('');
+  const [salvandoObs, setSalvandoObs] = useState(false);
+  const [localObsOverride, setLocalObsOverride] = useState<{ chamadaId: string; value: string | null } | null>(null);
 
   useEffect(() => {
     const updateQueueCount = () => {
@@ -116,6 +122,9 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
 
   useEffect(() => {
     setPermitirCorrecao(false);
+    if (localObsOverride && activeChamada && localObsOverride.chamadaId !== activeChamada.id) {
+      setLocalObsOverride(null);
+    }
     if (activeChamada) {
       if (activeChamada.formato === 'integral' || activeChamada.tipo_aula === 'atividade') {
         setPeriodo('integral');
@@ -126,6 +135,11 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
       }
     }
   }, [activeChamada?.id, activeChamada?.formato, activeChamada?.tipo_aula, activeChamada?.etapa]);
+
+  const activeObservacoes =
+    localObsOverride && activeChamada && localObsOverride.chamadaId === activeChamada.id
+      ? localObsOverride.value
+      : (activeChamada?.observacoes || null);
 
   // Turma alunos mapping
   const alunoIdsInTurma = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedTurmaId).map(ta => ta.aluno_id));
@@ -466,6 +480,11 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <span className="px-2.5 py-0.5 rounded-full bg-[#00BFA6]/10 text-[#00BFA6] border border-[#00BFA6]/20 font-medium">
                         {disciplinaObj?.nome || 'Disciplina'}
                       </span>
+                      {activeChamada.laboratorio && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25 font-medium">
+                          {formatarLaboratorioLabel(activeChamada.laboratorio)}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -510,6 +529,51 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       <Mail className="w-3.5 h-3.5 text-[#00BFA6]" />
                       <span>Enviar por E-mail</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setObsDraft(activeObservacoes || '');
+                        setShowObsModal(true);
+                      }}
+                      className="py-2 px-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 font-medium text-xs hover:bg-amber-500/20 transition-colors flex items-center gap-1.5"
+                      title="Editar observações e normas de biossegurança"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Biossegurança / Obs.</span>
+                    </button>
+                  </div>
+
+                  {/* Resumo de Biossegurança e Observações da Aula */}
+                  <div className="bg-[#0B1730] border border-amber-500/25 rounded-xl p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+                        <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>Biossegurança & Observações</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setObsDraft(activeObservacoes || '');
+                          setShowObsModal(true);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00BFA6] hover:underline"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Editar</span>
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[#8CA0BD] leading-relaxed">
+                      Normas gerais obrigatórias ativas no comprovante do aluno e nos relatórios PDF (jaleco, cabelos presos, proibição de fotos).
+                    </p>
+                    {activeObservacoes ? (
+                      <div className="pt-1.5 border-t border-white/10 text-xs text-[#E6EDF7] whitespace-pre-line leading-relaxed">
+                        {activeObservacoes}
+                      </div>
+                    ) : (
+                      <div className="pt-1.5 border-t border-white/10 text-[11px] text-[#8CA0BD]/80 italic">
+                        Nenhuma observação adicional selecionada para esta aula.
+                      </div>
+                    )}
                   </div>
 
 
@@ -763,6 +827,70 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
           periodo={periodo}
           currentEmail={currentProfessor?.email}
         />
+      )}
+
+      {showObsModal && activeChamada && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0F1B33] border border-white/15 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between p-5 border-b border-white/10">
+              <div>
+                <h3 className="text-base font-bold text-white">Observações e Normas de Biossegurança</h3>
+                <p className="text-xs text-[#8CA0BD]">
+                  {activeChamada.titulo || disciplinaObj?.nome || 'Aula'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowObsModal(false)}
+                className="p-2 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              <ObservacoesBiossegurancaField
+                value={obsDraft}
+                onChange={setObsDraft}
+                laboratorioSugestao={activeChamada.laboratorio}
+              />
+            </div>
+
+            <div className="p-4 border-t border-white/10 flex items-center justify-end gap-3 bg-[#0B1730]/60 rounded-b-3xl">
+              <button
+                type="button"
+                onClick={() => setShowObsModal(false)}
+                disabled={salvandoObs}
+                className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-white text-xs font-semibold hover:bg-white/10 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={salvandoObs}
+                onClick={async () => {
+                  try {
+                    setSalvandoObs(true);
+                    setActionError(null);
+                    const novoValor = obsDraft.trim() || null;
+                    await dbOps.atualizarChamada(activeChamada.id, { observacoes: novoValor });
+                    setLocalObsOverride({ chamadaId: activeChamada.id, value: novoValor });
+                    playPositiveSound();
+                    setShowObsModal(false);
+                  } catch (err: any) {
+                    playDenialSound();
+                    setActionError(err.message || 'Erro ao salvar observações da aula.');
+                  } finally {
+                    setSalvandoObs(false);
+                  }
+                }}
+                className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-[#00BFA6] to-[#10B981] text-[#0b1329] text-xs font-bold shadow-lg hover:opacity-95 transition-all disabled:opacity-50"
+              >
+                {salvandoObs ? 'Salvando...' : 'Salvar Observações'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -696,6 +696,8 @@ as $$
 declare
   v_chamada record;
   v_aluno record;
+  v_turma_nome text;
+  v_disciplina_nome text;
   v_periodos text[];
   v_p text;
   v_existing text;
@@ -749,8 +751,24 @@ begin
     return json_build_object('ok', false, 'mensagem', 'Este celular já registrou a presença de outro aluno nesta aula.');
   end;
 
-  return json_build_object('ok', true, 'mensagem', 'Presença registrada com sucesso!',
-                           'nome_aluno', split_part(v_aluno.nome, ' ', 1));
+  select nome into v_turma_nome from public.turmas where id = v_chamada.turma_id;
+  select nome into v_disciplina_nome from public.disciplinas where id = v_chamada.disciplina_id;
+
+  return json_build_object(
+    'ok', true,
+    'mensagem', 'Presença registrada com sucesso!',
+    'nome', v_aluno.nome,
+    'nome_aluno', split_part(v_aluno.nome, ' ', 1),
+    'ra', v_aluno.ra,
+    'chamada_id', v_chamada.id,
+    'chamada_titulo', v_chamada.titulo,
+    'turma_nome', v_turma_nome,
+    'disciplina_nome', v_disciplina_nome,
+    'data_aula', v_chamada.data_aula,
+    'laboratorio', v_chamada.laboratorio,
+    'observacoes', v_chamada.observacoes,
+    'horario', to_char(now() at time zone 'America/Sao_Paulo', 'HH24:MI')
+  );
 end;
 $$;
 

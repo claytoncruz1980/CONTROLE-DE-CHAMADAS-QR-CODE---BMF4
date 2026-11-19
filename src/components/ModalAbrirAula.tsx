@@ -4,6 +4,7 @@ import { dbOps } from '../data/repository';
 import { Tv, X, Heart, Microscope, Layers, Plus, Trash2, CalendarDays, Clock, AlertCircle, CheckCircle, Mail } from 'lucide-react';
 import { CampoListaFlutuante } from './CampoListaFlutuante';
 import { EmailShareModal } from './EmailShareModal';
+import { ObservacoesBiossegurancaField } from './ObservacoesBiossegurancaField';
 import { playDeleteSound, playDenialSound, playPositiveSound } from '../lib/sound';
 
 function dataHoje(): string {
@@ -115,6 +116,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
       setDataAula(dataHoje());
       setHoraInicio(horaAgora());
       setHoraFim('');
+      setObservacoes('');
       setIntervalo(60);
       setError(null);
       setChamadaRecemAberta(null);
@@ -328,7 +330,7 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl text-[#E6EDF7]">
+      <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl text-[#E6EDF7]">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-3">
@@ -618,19 +620,12 @@ export const ModalAbrirAula: React.FC<ModalAbrirAulaProps> = ({
                 />
               </div>
 
-              {/* Observações */}
-              <div>
-                <label className="block text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider mb-2">
-                  Observações / Biossegurança (opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={observacoes}
-                  onChange={(e) => setObservacoes(e.target.value)}
-                  placeholder="Orientações de biossegurança, materiais ou avisos para a aula"
-                  className="w-full bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[var(--color-primary)]"
-                />
-              </div>
+              {/* Observações e Normas de Biossegurança */}
+              <ObservacoesBiossegurancaField
+                value={observacoes}
+                onChange={setObservacoes}
+                laboratorioSugestao={laboratorio}
+              />
 
               {/* QR Interval */}
               <div>
