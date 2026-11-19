@@ -32,6 +32,7 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
   const [ra, setRa] = useState('');
   const [leituras, setLeituras] = useState<Leitura[]>([]);
   const [cameraAtiva, setCameraAtiva] = useState(false);
+  const [cameraMinimizada, setCameraMinimizada] = useState(false);
   const [contador, setContador] = useState({ presentes: 0, total: 0 });
   const [alunoForaModal, setAlunoForaModal] = useState<{ ra: string; alunoId?: string; nome?: string } | null>(null);
   const [ultimoFeedback, setUltimoFeedback] = useState<{
@@ -279,10 +280,21 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--color-bg-app)] p-4 flex flex-col gap-4 overflow-y-auto">
-      <div className="flex justify-between items-center bg-[var(--color-surface)] p-4 rounded-2xl border border-white/10">
+    <div className="fixed inset-0 z-50 bg-[var(--color-bg-app)] p-4 flex flex-col gap-4 overflow-y-auto pb-40">
+      <div className="flex justify-between items-center bg-[var(--color-surface)] p-4 rounded-2xl border border-white/10 shrink-0">
         <div>
-          <h2 className="text-lg font-bold text-white">Leitor Moderno de RA</h2>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            Leitor Moderno de RA
+            {chamada.status !== 'encerrada' && (
+              <button
+                type="button"
+                onClick={() => setCameraMinimizada(!cameraMinimizada)}
+                className="text-[10px] font-medium px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#8CA0BD] hover:text-white transition-colors"
+              >
+                {cameraMinimizada ? '📷 Mostrar Câmera' : '📷 Ocultar Câmera'}
+              </button>
+            )}
+          </h2>
           <p className="text-xs text-[#8CA0BD]">Presentes: <span className="text-emerald-400 font-bold">{contador.presentes}</span> / {contador.total} alunos</p>
         </div>
         <button onClick={onClose} className="p-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl transition-colors">
@@ -291,7 +303,7 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
       </div>
 
       {chamada.pausada && (
-        <div className="bg-amber-500/20 border border-amber-500/30 text-amber-400 p-3 rounded-xl text-xs font-medium">
+        <div className="bg-amber-500/20 border border-amber-500/30 text-amber-400 p-3 rounded-xl text-xs font-medium shrink-0">
           Chamada pausada — alunos bloqueados, você ainda pode registrar.
         </div>
       )}
@@ -299,7 +311,7 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
       {/* Banner de Feedback em Destaque (Ultra Legível no Celular - Sticky Top) */}
       {ultimoFeedback && (
         <div
-          className={`sticky top-2 z-50 p-4 rounded-2xl border-2 shadow-2xl flex items-start gap-3.5 transition-all animate-bounce ${
+          className={`sticky top-2 z-50 p-4 rounded-2xl border-2 shadow-2xl flex items-start gap-3.5 transition-all animate-bounce shrink-0 ${
             ultimoFeedback.tipo === 'ok'
               ? 'bg-[#05291d] border-emerald-400 text-white'
               : ultimoFeedback.tipo === 'ja_presente'
@@ -375,21 +387,33 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
         </div>
       )}
 
+      {/* Câmera com opção de minimizar para liberar espaço para o teclado virtual */}
       {chamada.status === 'encerrada' ? (
-        <div className="flex-1 bg-[var(--color-surface)] rounded-3xl p-8 flex items-center justify-center text-center text-[#8CA0BD] border border-white/10">
+        <div className="flex-1 bg-[var(--color-surface)] rounded-3xl p-8 flex items-center justify-center text-center text-[#8CA0BD] border border-white/10 shrink-0">
           Chamada encerrada. Câmera e leituras bloqueadas.
         </div>
+      ) : cameraMinimizada ? (
+        <div className="bg-[var(--color-surface)] px-4 py-2.5 rounded-2xl border border-white/10 flex items-center justify-between text-xs text-[#8CA0BD] shrink-0">
+          <span>📷 Câmera oculta para otimizar espaço de digitação.</span>
+          <button
+            type="button"
+            onClick={() => setCameraMinimizada(false)}
+            className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white rounded-lg font-bold"
+          >
+            Exibir Câmera
+          </button>
+        </div>
       ) : (
-        <div className="bg-[var(--color-surface)] rounded-3xl p-4 border border-white/10 relative overflow-hidden flex flex-col items-center justify-center min-h-[240px]">
-          <div id="reader" className="w-full max-w-sm rounded-2xl overflow-hidden" />
+        <div className="bg-[var(--color-surface)] rounded-3xl p-3 border border-white/10 relative overflow-hidden flex flex-col items-center justify-center shrink-0">
+          <div id="reader" className="w-full max-w-xs sm:max-w-sm rounded-2xl overflow-hidden max-h-[200px] sm:max-h-[260px]" />
           {!cameraAtiva && (
-            <div className="text-xs text-[#8CA0BD] mt-2">Iniciando câmera... Utilize também o leitor USB ou digitação abaixo.</div>
+            <div className="text-[11px] text-[#8CA0BD] mt-2">Iniciando câmera... Utilize também o leitor USB ou digitação abaixo.</div>
           )}
         </div>
       )}
 
       {/* Input manual */}
-      <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10 space-y-3">
+      <div className="bg-[var(--color-surface)] p-4 rounded-3xl border border-white/10 space-y-3 shrink-0 shadow-lg">
         <div className="flex gap-2">
           <input
             ref={inputRef}
@@ -397,15 +421,17 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
             autoFocus
             value={ra}
             onChange={(e) => setRa(e.target.value)}
+            onFocus={() => setCameraMinimizada(true)}
             onKeyDown={(e) => e.key === 'Enter' && registrar(ra)}
             placeholder="Digite o RA e pressione Enter..."
             disabled={chamada.status === 'encerrada'}
             className="flex-1 bg-[var(--color-bg-header)] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-[#8CA0BD] focus:outline-none focus:border-[var(--color-primary)] font-mono"
           />
           <button
+            type="button"
             onClick={() => registrar(ra)}
             disabled={chamada.status === 'encerrada' || !ra.trim()}
-            className="py-3 px-6 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs disabled:opacity-50"
+            className="py-3 px-6 rounded-xl bg-[var(--color-primary)] text-[var(--color-bg-app)] font-bold text-xs disabled:opacity-50 hover:opacity-95 transition-all"
           >
             Registrar
           </button>

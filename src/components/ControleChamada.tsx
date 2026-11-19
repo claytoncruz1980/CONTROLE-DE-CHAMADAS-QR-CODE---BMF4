@@ -92,9 +92,9 @@ export const ControleChamada: React.FC<Props> = ({
             <>
               <button
                 onClick={onAbrirSegunda}
-                className="flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors"
+                className="flex items-center gap-2 py-2.5 px-5 rounded-xl font-bold text-xs bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30 hover:bg-emerald-400 transition-all animate-pulse"
               >
-                <Play size={14} /> Abrir 2ª Chamada
+                <Play size={15} className="animate-bounce" /> Abrir 2ª Chamada
               </button>
               <button
                 onClick={onEncerrarDefinitivo}
