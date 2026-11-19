@@ -11,6 +11,7 @@ import { playOpenCallSound, playPositiveSound, setSoundEnabledFlag } from './lib
 import { ModalMeuPerfil } from './components/ModalMeuPerfil';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { ConfirmProvider } from './components/ConfirmProvider';
+import { limparDadosTurmaLogout } from './lib/storage';
 
 import { VisaoGeralPage } from './pages/VisaoGeralPage';
 import { ChamadaPage } from './pages/ChamadaPage';
@@ -207,6 +208,7 @@ function PainelDocente() {
   }, [userId, carregarProfessor]);
 
   const handleLogout = useCallback(async () => {
+    limparDadosTurmaLogout();
     await supabase.auth.signOut();
     setCurrentProfessor(null);
   }, []);

@@ -221,34 +221,37 @@ export const LerRaPanel: React.FC<Props> = ({ chamada, periodo, professorLogado,
 
   // Inicializar Câmera Html5Qrcode
   useEffect(() => {
-    if (chamada.status === 'encerrada') return;
-    const scanner = new Html5Qrcode("reader");
-    scannerRef.current = scanner;
+    if (chamada.status === 'encerrada' || cameraMinimizada) return;
 
-    const startCamera = async () => {
+    let isMounted = true;
+    const timer = setTimeout(async () => {
       try {
+        const scanner = new Html5Qrcode("reader");
+        scannerRef.current = scanner;
+
+        if (!isMounted) return;
         await scanner.start(
           { facingMode: "environment" },
           { fps: 15, qrbox: { width: 250, height: 250 } },
           (decodedText) => registrar(decodedText),
           () => {}
         );
-        setCameraAtiva(true);
+        if (isMounted) setCameraAtiva(true);
       } catch (err) {
         console.error('Erro ao iniciar câmera:', err);
       }
-    };
-
-    startCamera();
+    }, 150);
 
     return () => {
+      isMounted = false;
+      clearTimeout(timer);
       try {
-        if (scanner && (scanner as any).isScanning) {
-          scanner.stop().catch(() => {});
+        if (scannerRef.current && (scannerRef.current as any).isScanning) {
+          scannerRef.current.stop().catch(() => {});
         }
       } catch (e) {}
     };
-  }, [registrar, chamada.status]);
+  }, [registrar, chamada.status, cameraMinimizada]);
 
   const handleCadastrarVincular = async () => {
     if (!alunoForaModal) return;
