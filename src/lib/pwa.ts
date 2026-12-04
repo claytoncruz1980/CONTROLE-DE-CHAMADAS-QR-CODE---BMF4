@@ -27,8 +27,7 @@ export function estaInstalado(): boolean {
 }
 
 export function isChromebook(): boolean {
-  if (typeof window === 'undefined') return false;
-  return /cros/i.test(navigator.userAgent || '');
+  return false;
 }
 
 function eIOS(): boolean {
