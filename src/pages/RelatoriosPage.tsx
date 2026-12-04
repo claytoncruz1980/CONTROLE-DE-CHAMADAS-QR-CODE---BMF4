@@ -825,13 +825,23 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
   };
 
   // ==========================================
-  // SEÇÃO DE FREQUÊNCIA POR ALUNO (MANTIDA)
+  // SEÇÃO DE FREQUÊNCIA POR ALUNO (MANTIDA & AMPLIADA)
   // ==========================================
+  const isTodasTurmas = selectedFreqTurmaId === 'todas';
   const turmaObjFreq = turmas.find(t => t.id === selectedFreqTurmaId);
-  const alunoIdsInTurmaFreq = new Set(turmaAlunos.filter(ta => ta.turma_id === selectedFreqTurmaId).map(ta => ta.aluno_id));
-  const turmaAlunosListFreq = alunos.filter(a => alunoIdsInTurmaFreq.has(a.id)).sort((a, b) => a.nome.localeCompare(b.nome));
+  const turmaNomeFreq = isTodasTurmas ? 'Todas as Turmas' : (turmaObjFreq?.nome || 'Turma');
 
-  let turmaChamadasFreq = chamadas.filter(c => c.turma_id === selectedFreqTurmaId && c.status === 'encerrada');
+  const alunoIdsInTurmaFreq = isTodasTurmas
+    ? new Set(turmaAlunos.map(ta => ta.aluno_id))
+    : new Set(turmaAlunos.filter(ta => ta.turma_id === selectedFreqTurmaId).map(ta => ta.aluno_id));
+
+  const turmaAlunosListFreq = alunos
+    .filter(a => isTodasTurmas ? (alunoIdsInTurmaFreq.has(a.id) || turmaAlunos.length === 0) : alunoIdsInTurmaFreq.has(a.id))
+    .sort((a, b) => a.nome.localeCompare(b.nome));
+
+  let turmaChamadasFreq = chamadas.filter(c =>
+    (isTodasTurmas || c.turma_id === selectedFreqTurmaId) && c.status === 'encerrada'
+  );
   if (selectedDiscId !== 'todos') {
     turmaChamadasFreq = turmaChamadasFreq.filter(c => c.disciplina_id === selectedDiscId);
   }
@@ -844,7 +854,17 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     let faltas = 0;
     let totalPeriodosAluno = 0;
 
-    for (const c of turmaChamadasFreq) {
+    const alunoTurmaIds = new Set(turmaAlunos.filter(ta => ta.aluno_id === aluno.id).map(ta => ta.turma_id));
+    const turmasNomes = Array.from(alunoTurmaIds)
+      .map(tId => turmasMap.get(tId)?.nome)
+      .filter(Boolean)
+      .join(', ');
+
+    const chamadasDoAluno = isTodasTurmas
+      ? turmaChamadasFreq.filter(c => alunoTurmaIds.has(c.turma_id))
+      : turmaChamadasFreq;
+
+    for (const c of chamadasDoAluno) {
       const presChamada = presencasTurmaFreq.filter(p => p.chamada_id === c.id);
       const isIntegral = c.formato === 'integral' || c.tipo_aula === 'atividade';
       const tem2a = presChamada.some(p => p.periodo === '2a');
@@ -870,6 +890,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
     return {
       aluno,
+      turmasNomes,
       presentes,
       faltas,
       frequencia: Math.min(frequencia, 100),
@@ -880,23 +901,25 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
   const buildFrequenciaPdf = () => {
     const doc = new jsPDF();
-    doc.text(`Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''}`, 14, 20);
+    doc.text(`Relatório de Frequência - ${turmaNomeFreq}`, 14, 20);
+    const head = isTodasTurmas
+      ? [['RA', 'Nome do Aluno', 'Turma', 'Presenças / Justificadas', 'Faltas', 'Frequência (%)']]
+      : [['RA', 'Nome do Aluno', 'Presenças / Justificadas', 'Faltas', 'Frequência (%)']];
+    const body = filteredStats.map(s =>
+      isTodasTurmas
+        ? [s.aluno.ra, s.aluno.nome, s.turmasNomes || '-', s.presentes, s.faltas, `${s.frequencia.toFixed(1)}%`]
+        : [s.aluno.ra, s.aluno.nome, s.presentes, s.faltas, `${s.frequencia.toFixed(1)}%`]
+    );
     autoTable(doc, {
       startY: 25,
-      head: [['RA', 'Nome do Aluno', 'Presenças / Justificadas', 'Faltas', 'Frequência (%)']],
-      body: filteredStats.map(s => [
-        s.aluno.ra,
-        s.aluno.nome,
-        s.presentes,
-        s.faltas,
-        `${s.frequencia.toFixed(1)}%`
-      ]),
+      head,
+      body,
     });
     const finalY = (doc as any).lastAutoTable?.finalY ?? 40;
     adicionarBlocoBiossegurancaPdf(doc, finalY + 8);
     return {
       doc,
-      filename: `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.pdf`,
+      filename: `relatorio_frequencia_${isTodasTurmas ? 'todas_as_turmas' : turmaObjFreq?.nome || 'turma'}.pdf`,
     };
   };
 
@@ -904,6 +927,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const wsData = filteredStats.map(s => ({
       RA: s.aluno.ra,
       Nome: s.aluno.nome,
+      ...(isTodasTurmas ? { Turma: s.turmasNomes || '-' } : {}),
       'Presenças/Justificadas': s.presentes,
       Faltas: s.faltas,
       'Frequência (%)': Number(s.frequencia.toFixed(1)),
@@ -917,7 +941,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     XLSX.utils.book_append_sheet(wb, wsNormas, 'Normas Biossegurança');
     return {
       wb,
-      filename: `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.xlsx`,
+      filename: `relatorio_frequencia_${isTodasTurmas ? 'todas_as_turmas' : turmaObjFreq?.nome || 'turma'}.xlsx`,
     };
   };
 
@@ -935,6 +959,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const wsData = filteredStats.map(s => ({
       RA: s.aluno.ra,
       Nome: s.aluno.nome,
+      ...(isTodasTurmas ? { Turma: s.turmasNomes || '-' } : {}),
       'Presencas/Justificadas': s.presentes,
       Faltas: s.faltas,
       'Frequencia (%)': Number(s.frequencia.toFixed(1)),
@@ -942,7 +967,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     const ws = XLSX.utils.json_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Frequencia');
-    XLSX.writeFile(wb, `relatorio_frequencia_${turmaObjFreq?.nome || 'turma'}.csv`, { bookType: 'csv' });
+    XLSX.writeFile(wb, `relatorio_frequencia_${isTodasTurmas ? 'todas_as_turmas' : turmaObjFreq?.nome || 'turma'}.csv`, { bookType: 'csv' });
   };
 
   const abrirCompartilharFrequencia = () => {
@@ -952,11 +977,11 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
       selectedPeriodo === 'todos' ? '1ª & 2ª Aula' : selectedPeriodo === '1a' ? '1ª Aula' : '2ª Aula';
 
     const linhas = filteredStats.map(
-      s => `• ${s.aluno.nome} (${s.aluno.ra}): ${s.frequencia.toFixed(1)}% (${s.presentes}P / ${s.faltas}F)`
+      s => `• ${s.aluno.nome} (${s.aluno.ra})${isTodasTurmas ? ` [${s.turmasNomes || '-'}]` : ''}: ${s.frequencia.toFixed(1)}% (${s.presentes}P / ${s.faltas}F)`
     );
 
     const textoCompleto = [
-      `Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''}`,
+      `Relatório de Frequência - ${turmaNomeFreq}`,
       `Disciplina: ${discLabel} | Período: ${perLabel}`,
       `Aulas encerradas contabilizadas: ${totalChamadasFreq} | Alunos exibidos: ${filteredStats.length}${filtroAlerta ? ' (Somente <75%)' : ''}`,
       '',
@@ -964,9 +989,9 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
     ].join('\n');
 
     setSharePayload({
-      titulo: `Frequência - ${turmaObjFreq?.nome || 'Turma'}`,
+      titulo: `Frequência - ${turmaNomeFreq}`,
       subtitulo: `${discLabel} · ${filteredStats.length} aluno(s)`,
-      assuntoEmail: `Relatório de Frequência - Turma ${turmaObjFreq?.nome || ''} (${discLabel})`,
+      assuntoEmail: `Relatório de Frequência - ${turmaNomeFreq} (${discLabel})`,
       textoCompleto,
       textoResumoUrl: truncarParaUrl(textoCompleto),
       gerarPdf: () => {
@@ -1572,6 +1597,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 onChange={(e) => setSelectedFreqTurmaId(e.target.value)}
                 className="bg-[var(--color-bg-header)] border border-white/10 text-white text-xs font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[var(--color-primary)]"
               >
+                <option value="todas">Todas as Turmas ({turmas.length})</option>
                 {turmas.map(t => (
                   <option key={t.id} value={t.id}>{t.nome}</option>
                 ))}
@@ -1645,7 +1671,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
 
           <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl overflow-x-auto">
             <div className="mb-4 flex items-center justify-between text-xs text-[#8CA0BD]">
-              <span>Turma: <strong className="text-white">{turmaObjFreq?.nome || 'Nenhuma'}</strong> ({turmaAlunosListFreq.length} alunos)</span>
+              <span>Turma: <strong className="text-white">{turmaNomeFreq}</strong> ({turmaAlunosListFreq.length} alunos)</span>
               <span>Aulas encerradas contabilizadas: <strong className="text-white">{totalChamadasFreq}</strong></span>
             </div>
 
@@ -1654,6 +1680,7 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                 <tr className="border-b border-white/10 text-xs font-semibold text-[#8CA0BD] uppercase tracking-wider">
                   <th className="py-3 px-4">RA</th>
                   <th className="py-3 px-4">Aluno</th>
+                  {isTodasTurmas && <th className="py-3 px-4">Turma</th>}
                   <th className="py-3 px-4 text-center">Presenças / Justificadas</th>
                   <th className="py-3 px-4 text-center">Faltas</th>
                   <th className="py-3 px-4 text-center">Frequência</th>
@@ -1662,12 +1689,12 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
               <tbody className="divide-y divide-white/5">
                 {filteredStats.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-xs text-[#8CA0BD]">
+                    <td colSpan={isTodasTurmas ? 6 : 5} className="py-8 text-center text-xs text-[#8CA0BD]">
                       Nenhum aluno encontrado para os critérios selecionados.
                     </td>
                   </tr>
                 ) : (
-                  filteredStats.map(({ aluno, presentes, faltas, frequencia }) => {
+                  filteredStats.map(({ aluno, turmasNomes, presentes, faltas, frequencia }) => {
                     const isAlerta = frequencia < 75;
                     return (
                       <tr key={aluno.id} className="hover:bg-white/[0.02]">
@@ -1680,6 +1707,11 @@ export const RelatoriosPage: React.FC<RelatoriosPageProps> = ({
                             </span>
                           )}
                         </td>
+                        {isTodasTurmas && (
+                          <td className="py-3 px-4 text-xs text-[#8CA0BD]">
+                            {turmasNomes || '-'}
+                          </td>
+                        )}
                         <td className="py-3 px-4 text-center text-emerald-400 font-semibold">{presentes}</td>
                         <td className="py-3 px-4 text-center text-red-400 font-semibold">{faltas}</td>
                         <td className={`py-3 px-4 text-center font-bold ${isAlerta ? 'text-red-400' : 'text-[var(--color-primary)]'}`}>

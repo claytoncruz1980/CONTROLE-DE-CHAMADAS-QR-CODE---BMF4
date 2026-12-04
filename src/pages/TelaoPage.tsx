@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Chamada, Turma, Disciplina, Presenca, Aluno, TurmaAluno, Atestado, Professor } from '../types/db';
 import { supabase } from '../lib/supabase';
 import { dbOps } from '../data/repository';
-import { Tv, Copy, Mail, Lock, Maximize, Volume2, VolumeX, CheckCircle } from 'lucide-react';
+import { Tv, Copy, Mail, Lock, Maximize, Volume2, VolumeX, CheckCircle, CheckCheck } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { LerRaPanel } from '../components/LerRaPanel';
 import { AlertasPresenca } from '../components/AlertasPresenca';
@@ -10,7 +10,7 @@ import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useToast } from '../components/ToastProvider';
 import { EmailShareModal } from '../components/EmailShareModal';
-import { playCloseCallSound, playOpenCallSound } from '../lib/sound';
+import { playCloseCallSound, playOpenCallSound, playPositiveSound } from '../lib/sound';
 
 interface TelaoPageProps {
   chamadaId?: string;
@@ -27,6 +27,7 @@ interface TelaoPageProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onSelectChamadaId?: (id: string) => void;
+  onPresencasChange?: () => void | Promise<void>;
 }
 
 export const TelaoPage: React.FC<TelaoPageProps> = ({
@@ -44,12 +45,14 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
   soundEnabled,
   onToggleSound,
   onSelectChamadaId,
+  onPresencasChange,
 }) => {
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [showRaScanner, setShowRaScanner] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isConnected, setIsConnected] = useState(true);
+  const [salvandoTodos, setSalvandoTodos] = useState(false);
 
   useEffect(() => {
     const channel = supabase.channel('telao-connection-status');
@@ -168,6 +171,58 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
       onExit();
     } catch (err: any) {
       toast('error', 'Erro', err.message);
+    }
+  };
+
+  const handleMarcarTodosTelao = async () => {
+    if (!activeChamada || activeChamada.status !== 'aberta') return;
+
+    const alunoIdsTurma = new Set(
+      turmaAlunos.filter(ta => ta.turma_id === activeChamada.turma_id).map(ta => ta.aluno_id)
+    );
+    const alunosDaTurma = alunos.filter(a => alunoIdsTurma.has(a.id));
+    if (alunosDaTurma.length === 0) {
+      toast('info', 'Turma vazia', 'Esta turma não possui alunos vinculados.');
+      return;
+    }
+
+    if (activeChamada.etapa === 'intervalo') {
+      toast('warning', 'Intervalo', 'Não é possível registrar presença durante o intervalo.');
+      return;
+    }
+
+    const periodoLabel = periodo === 'integral' ? 'Integral (1ª e 2ª Aula)' : periodo === '1a' ? '1ª Aula' : '2ª Aula';
+    const ok = await confirmar({
+      titulo: 'Inserir Presença para Todos?',
+      mensagem: `Deseja registrar presença para todos os ${alunosDaTurma.length} alunos da turma no período ${periodoLabel}?`,
+      confirmarTexto: 'Sim, Marcar Todos',
+      tom: 'aviso',
+    });
+    if (!ok) return;
+
+    try {
+      setSalvandoTodos(true);
+      const periodosRegistrar: ('1a' | '2a')[] = periodo === 'integral' ? ['1a', '2a'] : [periodo];
+      const linhas = alunosDaTurma.flatMap(aluno =>
+        periodosRegistrar.map(p => ({
+          chamada_id: activeChamada.id,
+          aluno_id: aluno.id,
+          periodo: p,
+          status: 'presente' as const,
+          origem: 'manual' as const,
+          registrado_por: currentProfessor?.id,
+        }))
+      );
+
+      await dbOps.upsertPresencasBatch(linhas);
+      await onPresencasChange?.();
+      playPositiveSound();
+      toast('success', 'Presença Registrada', `Presença confirmada para todos os ${alunosDaTurma.length} alunos (${periodoLabel}).`);
+    } catch (err: any) {
+      console.error('Erro ao marcar todos no telão:', err);
+      toast('error', 'Erro', err.message || 'Erro ao registrar presenças.');
+    } finally {
+      setSalvandoTodos(false);
     }
   };
 
@@ -376,14 +431,28 @@ export const TelaoPage: React.FC<TelaoPageProps> = ({
 
       {/* Confirmed Presences Panel */}
       <div className="bg-[var(--color-surface)] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="font-bold text-sm flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
             <span>PRESENÇAS CONFIRMADAS</span>
           </div>
-          <div className="text-xs font-mono text-[var(--color-primary)] font-bold">
-            {totalPresentes} / {totalAlunos} ({percPresentes}%)
-            {totalJustificadas > 0 && <span className="text-amber-400 ml-2">({totalJustificadas} justificadas)</span>}
+          <div className="flex items-center gap-3">
+            <div className="text-xs font-mono text-[var(--color-primary)] font-bold">
+              {totalPresentes} / {totalAlunos} ({percPresentes}%)
+              {totalJustificadas > 0 && <span className="text-amber-400 ml-2">({totalJustificadas} justificadas)</span>}
+            </div>
+            {activeChamada?.status === 'aberta' && (
+              <button
+                type="button"
+                disabled={salvandoTodos || totalAlunos === 0}
+                onClick={handleMarcarTodosTelao}
+                className="py-1 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-300 font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+                title={`Inserir presença para todos os ${totalAlunos} alunos no período ${periodo}`}
+              >
+                <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{salvandoTodos ? 'Salvando...' : 'Presença para Todos'}</span>
+              </button>
+            )}
           </div>
         </div>
 

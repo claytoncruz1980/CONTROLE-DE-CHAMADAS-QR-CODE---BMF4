@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Turma, Disciplina, Professor, Chamada, Aluno, Presenca, Atividade, Atestado } from '../types/db';
 import { dbOps } from '../data/repository';
-import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search, Mail, ShieldAlert, Edit3 } from 'lucide-react';
+import { CheckSquare, Lock, Tv, QrCode, Camera, Check, X, AlertCircle, RefreshCw, Play, Search, Mail, ShieldAlert, Edit3, CheckCheck, RotateCcw } from 'lucide-react';
 import { QrDinamicoPanel } from '../components/QrDinamicoPanel';
 import { LerRaPanel } from '../components/LerRaPanel';
 import { AlertasPresenca } from '../components/AlertasPresenca';
 import { ControleChamada } from '../components/ControleChamada';
 import { useConfirm } from '../components/ConfirmProvider';
+import { useToast } from '../components/ToastProvider';
 import { EmailShareModal } from '../components/EmailShareModal';
 import { ObservacoesBiossegurancaField } from '../components/ObservacoesBiossegurancaField';
 import { formatarLaboratorioLabel, isBiossegurancaRequerida } from '../lib/biosseguranca';
@@ -47,6 +48,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   onPresencasChange,
 }) => {
   const { confirmar } = useConfirm();
+  const { toast } = useToast();
   const [periodo, setPeriodo] = useState<'1a' | '2a' | 'integral'>('1a');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRaScanner, setShowRaScanner] = useState(false);
@@ -55,6 +57,7 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [permitirCorrecao, setPermitirCorrecao] = useState(false);
+  const [salvandoTodos, setSalvandoTodos] = useState(false);
   const [offlinePendingCount, setOfflinePendingCount] = useState(0);
   const [showObsModal, setShowObsModal] = useState(false);
   const [obsDraft, setObsDraft] = useState('');
@@ -240,16 +243,39 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
   };
 
   const handleMarcarTodos = async () => {
-    if (!activeChamada || !isAberta || turmaAlunosList.length === 0) return;
+    if (!activeChamada) return;
+    if (!isAberta && !permitirCorrecao) return;
+    if (turmaAlunosList.length === 0) {
+      toast('info', 'Turma vazia', 'Esta turma não possui alunos cadastrados.');
+      return;
+    }
+
+    if (isAberta && activeChamada.etapa === 'intervalo') {
+      playDenialSound();
+      setActionError('Não é possível registrar presença durante o intervalo.');
+      toast('warning', 'Intervalo', 'Não é possível registrar presença durante o intervalo.');
+      return;
+    }
+
+    const periodoLabel = periodo === 'integral' ? 'Integral (1ª e 2ª Aula)' : periodo === '1a' ? '1ª Aula' : '2ª Aula';
+    const ok = await confirmar({
+      titulo: 'Inserir Presença para Todos?',
+      mensagem: `Deseja registrar presença para todos os ${turmaAlunosList.length} alunos da turma no período ${periodoLabel}?`,
+      confirmarTexto: 'Sim, Marcar Todos',
+      tom: 'aviso',
+    });
+    if (!ok) return;
+
     try {
+      setSalvandoTodos(true);
       setActionError(null);
       const linhas = turmaAlunosList.flatMap(aluno =>
         periodosAtuais().map(p => ({
           chamada_id: activeChamada.id,
           aluno_id: aluno.id,
           periodo: p,
-          status: 'presente',
-          origem: 'manual',
+          status: 'presente' as const,
+          origem: 'manual' as const,
           registrado_por: currentProfessor?.id,
         }))
       );
@@ -258,26 +284,34 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
         queueOfflineBatch(linhas);
         setActionError('Modo Offline — Alterações salvas localmente. Sincronizarão assim que houver conexão.');
         playPositiveSound();
+        toast('info', 'Modo Offline', 'Presenças salvas na fila offline local.');
         return;
       }
 
       try {
         await dbOps.upsertPresencasBatch(linhas);
+        await onPresencasChange?.();
         playPositiveSound();
+        toast('success', 'Presença Registrada', `Presença confirmada para todos os ${turmaAlunosList.length} alunos (${periodoLabel}).`);
       } catch (netErr) {
         queueOfflineBatch(linhas);
         setActionError('Falha de rede — Alterações salvas na fila offline. Sincronizarão automaticamente.');
         playPositiveSound();
+        toast('info', 'Fila Offline', 'Presenças salvas na fila offline por instabilidade de rede.');
       }
     } catch (err: any) {
       console.error('Erro ao marcar todos:', err);
       playDenialSound();
       setActionError(err.message || 'Erro ao marcar todos');
+      toast('error', 'Erro', err.message || 'Erro ao marcar presenças.');
+    } finally {
+      setSalvandoTodos(false);
     }
   };
 
   const handleZerar = async () => {
-    if (!activeChamada || !isAberta) return;
+    if (!activeChamada) return;
+    if (!isAberta && !permitirCorrecao) return;
     const qual = periodo === 'integral' ? 'das duas aulas' : periodo === '1a' ? 'da 1ª aula' : 'da 2ª aula';
     const ok = await confirmar({
       titulo: 'Zerar Registros?',
@@ -289,11 +323,14 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
     try {
       setActionError(null);
       await dbOps.apagarPresencasPeriodo(activeChamada.id, periodo);
+      await onPresencasChange?.();
       playDeleteSound();
+      toast('info', 'Registros Zerados', `Presenças ${qual} apagadas.`);
     } catch (err: any) {
       console.error('Erro ao zerar chamada:', err);
       playDenialSound();
       setActionError(err.message || 'Erro ao zerar chamada');
+      toast('error', 'Erro', err.message || 'Erro ao zerar registros.');
     }
   };
 
@@ -618,6 +655,31 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                       </button>
                     </div>
 
+                    {(isAberta || permitirCorrecao) && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={salvandoTodos || turmaAlunosList.length === 0}
+                          onClick={handleMarcarTodos}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 hover:text-emerald-200 font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-50"
+                          title="Registrar presença para todos os alunos no período selecionado"
+                        >
+                          <CheckCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>{salvandoTodos ? 'Salvando...' : 'Presença para Todos'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={salvandoTodos}
+                          onClick={handleZerar}
+                          className="py-2.5 px-3 rounded-xl bg-white/5 border border-white/10 text-[#8CA0BD] hover:text-red-300 hover:bg-red-500/10 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                          title="Zerar registros deste período"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Zerar</span>
+                        </button>
+                      </div>
+                    )}
+
                     <ControleChamada
                       chamada={activeChamada}
                       professor={currentProfessor || ({} as Professor)}
@@ -648,6 +710,30 @@ export const ChamadaPage: React.FC<ChamadaPageProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
+                {activeChamada && (isAberta || permitirCorrecao) && (
+                  <button
+                    type="button"
+                    disabled={salvandoTodos || turmaAlunosList.length === 0}
+                    onClick={handleMarcarTodos}
+                    className="py-1.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-300 font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+                    title={`Inserir presença para todos os ${turmaAlunosList.length} alunos no período ${periodo}`}
+                  >
+                    <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{salvandoTodos ? 'Salvando...' : 'Presença para Todos'}</span>
+                  </button>
+                )}
+                {activeChamada && (isAberta || permitirCorrecao) && (
+                  <button
+                    type="button"
+                    disabled={salvandoTodos}
+                    onClick={handleZerar}
+                    className="py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-red-500/15 hover:border-red-500/30 text-[#8CA0BD] hover:text-red-300 font-medium text-xs flex items-center gap-1 transition-all disabled:opacity-50"
+                    title="Zerar registros deste período (volta para pendente)"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Zerar</span>
+                  </button>
+                )}
                 {activeChamada && !isAberta && (
                   <button
                     type="button"

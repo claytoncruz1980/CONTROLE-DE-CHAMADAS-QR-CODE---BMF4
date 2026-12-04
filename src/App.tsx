@@ -12,6 +12,7 @@ import { ModalMeuPerfil } from './components/ModalMeuPerfil';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { ConfirmProvider } from './components/ConfirmProvider';
 import { limparDadosTurmaLogout } from './lib/storage';
+import { isChromebook } from './lib/pwa';
 
 import { VisaoGeralPage } from './pages/VisaoGeralPage';
 import { ChamadaPage } from './pages/ChamadaPage';
@@ -549,7 +550,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
         />
       )}
 
-      <div className="flex-1 flex max-w-7xl mx-auto w-full pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 px-3 sm:px-4 lg:px-8">
+      <div className={`flex-1 flex max-w-7xl mx-auto w-full ${isChromebook() ? 'pb-0' : 'pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0'} px-3 sm:px-4 lg:px-8`}>
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <main className="flex-1 p-2 sm:p-4 lg:p-6 overflow-y-auto w-full">
@@ -645,6 +646,7 @@ function Painel({ currentProfessor: professorLogado, onLogout }: PainelProps) {
                 soundEnabled={soundEnabled}
                 onToggleSound={handleToggleSound}
                 onSelectChamadaId={(cId) => setTelaoChamadaId(cId)}
+                onPresencasChange={refetchPresencas}
               />
             </PageErrorBoundary>
           )}
